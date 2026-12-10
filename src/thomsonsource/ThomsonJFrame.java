@@ -67,7 +67,7 @@ import static TextUtilities.MyTextUtilities.*;
 import java.net.URL;
 import java.util.function.Function;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import com.lpi.shadowfileconverter.ShadowFiles;
+import shadowfileconverter.ShadowFiles;
 
 /**
  *
