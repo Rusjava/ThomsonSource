@@ -3068,46 +3068,46 @@ public class ThomsonJFrame extends javax.swing.JFrame {
             protected Void doInBackground() throws Exception {
                 // Creating a pool of threads, a lock, an atomic interger and a latch
                 ExecutorService excs = Executors.newFixedThreadPool(tsource.getThreadNumber());
-                CountDownLatch lt = new CountDownLatch(tsource.getThreadNumber());
-                AtomicInteger raycounter = new AtomicInteger();
-                // Open a file for rays
-                try (ShadowFiles shadowFile = new ShadowFiles(true, true, ThompsonSource.NUMBER_OF_COLUMNS, rayNumber, bFile,
-                        new SwingFileInteraction())) {
-                    bFile = shadowFile.getFile();
-                    for (int th = 0; th < tsourceRayClone.getThreadNumber(); th++) {
-                        //Creating multiple threads to accelerate calculations
-                        excs.execute(() -> {
-                            for (int i = 0; i < rayNumber / tsourceRayClone.getThreadNumber(); i++) {
-                                if (Thread.currentThread().isInterrupted()) {
-                                    break;
+                try {
+                    CountDownLatch lt = new CountDownLatch(tsource.getThreadNumber());
+                    AtomicInteger raycounter = new AtomicInteger();
+                    // Open a file for rays
+                    try (ShadowFiles shadowFile = new ShadowFiles(true, true, ThompsonSource.NUMBER_OF_COLUMNS, rayNumber, bFile,
+                            new SwingFileInteraction())) {
+                        bFile = shadowFile.getFile();
+                        for (int th = 0; th < tsourceRayClone.getThreadNumber(); th++) {
+                            //Creating multiple threads to accelerate calculations
+                            excs.execute(() -> {
+                                for (int i = 0; i < rayNumber / tsourceRayClone.getThreadNumber(); i++) {
+                                    if (Thread.currentThread().isInterrupted()) {
+                                        break;
+                                    }
+                                    try {
+                                        //Getting a ray
+                                        double[] ray = tsourceRayClone.getRay();
+                                        //Units conversions
+                                        ray[0] *= 1e2;
+                                        ray[1] *= 1e2;
+                                        ray[2] *= 1e2;
+                                        ray[10] *= 1e-2 / LaserPulse.HC;
+                                        ray[11] = raycounter.getAndIncrement();
+                                        //Writing a ray into the file
+                                        shadowFile.write(ray);
+                                        setStatusBar((int) 100 * (raycounter.get() + 1) / rayNumber);
+                                    } catch (IOException | InterruptedException ex) {
+                                        break;
+                                    }
                                 }
-                                try {
-                                    //Getting a ray
-                                    double[] ray = tsourceRayClone.getRay();
-                                    //Units conversions
-                                    ray[0] *= 1e2;
-                                    ray[1] *= 1e2;
-                                    ray[2] *= 1e2;
-                                    ray[10] *= 1e-2 / LaserPulse.HC;
-                                    ray[11] = raycounter.getAndIncrement();
-                                    //Writing a ray into the file
-                                    shadowFile.write(ray);
-                                    setStatusBar((int) 100 * (raycounter.get() + 1) / rayNumber);
-                                } catch (IOException | InterruptedException ex) {
-                                    break;
-                                }
-                            }
-                            lt.countDown();
-                        });
+                                lt.countDown();
+                            });
+                        }
+                        lt.await();
+                        shadowFile.commit();
                     }
-                    lt.await();
-                    shadowFile.commit();
-                } catch (InterruptedException ex) {
+                    return null;
+                } finally {
                     excs.shutdownNow();
-                    throw ex;
                 }
-                excs.shutdownNow();
-                return null;
             }
 
             @Override
@@ -3689,8 +3689,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             return fn.get(ia[0]).apply(rescash);
                         }
                         //If NaNs use the saved values
-                        if (res[0] == 0 || new Double(res[0]).isNaN() || new Double(res[1]).isNaN()
-                                || new Double(res[2]).isNaN() || new Double(res[3]).isNaN()) {
+                        if (res[0] == 0 || Double.isNaN(res[0]) || Double.isNaN(res[1])
+                                || Double.isNaN(res[2]) || Double.isNaN(res[3])) {
                             return fn.get(ia[0]).apply(rescash);
                         }
                         xpcash[0] = xp;
@@ -3919,7 +3919,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getX(int series, int item) {
-                return new Double(getXValue(series, item));
+                return Double.valueOf(getXValue(series, item));
             }
 
             @Override
@@ -3929,7 +3929,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getY(int series, int item) {
-                return new Double(getYValue(series, item));
+                return Double.valueOf(getYValue(series, item));
             }
 
             @Override
@@ -3939,7 +3939,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getZ(int series, int item) {
-                return new Double(getZValue(series, item));
+                return Double.valueOf(getZValue(series, item));
             }
 
             @Override
@@ -4010,7 +4010,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getX(int series, int item) {
-                return new Double(getXValue(series, item));
+                return Double.valueOf(getXValue(series, item));
             }
 
             @Override
@@ -4024,7 +4024,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getY(int series, int item) {
-                return new Double(getYValue(series, item));
+                return Double.valueOf(getYValue(series, item));
             }
 
             @Override
@@ -4038,7 +4038,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getZ(int series, int item) {
-                return new Double(getZValue(series, item));
+                return Double.valueOf(getZValue(series, item));
             }
 
             @Override
@@ -4141,7 +4141,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getX(int series, int item) {
-                return new Double(getXValue(series, item));
+                return Double.valueOf(getXValue(series, item));
             }
 
             @Override
@@ -4151,7 +4151,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
 
             @Override
             public Number getY(int series, int item) {
-                return new Double(getYValue(series, item));
+                return Double.valueOf(getYValue(series, item));
             }
 
             @Override

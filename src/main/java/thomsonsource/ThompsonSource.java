@@ -106,6 +106,12 @@ public class ThompsonSource implements Cloneable {
     public static final int MAXIMAL_NUMBER_OF_EVALUATIONS = 1000000;
 
     /**
+     * Maximal number of evaluations in the line-of-sight integral of the
+     * spectral brilliance calculations
+     */
+    public static final int MAXIMAL_NUMBER_OF_BRILLIANCE_EVALUATIONS = 30000;
+
+    /**
      * A shift factor to improve numerical integral convergence in polarization
      * calculations
      */
@@ -237,45 +243,47 @@ public class ThompsonSource implements Cloneable {
      */
     public final void calculateGeometricFactor() {
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        // We need to synchronize threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-        // Atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        double wdx, wdy, len;
-        int mult = 3;
-        wdx = mult * (eb.getxWidth(0.0) * lp.getWidth(0.0) / Math.sqrt(eb.getxWidth2(0.0) + lp.getWidth2(0.0)));
-        wdy = mult * (eb.getyWidth(0.0) * lp.getWidth(0.0) / Math.sqrt(eb.getyWidth2(0.0) + lp.getWidth2(0.0)));
-        len = mult * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
-        final int itNumber = Math.round(getNpGeometricFactor() / threadNumber);
-        /*
-         Splitting the job into a number of threads
-         */
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double psum = 0;
-                SimpleMatrix iter = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
-                for (int i = 0; i < itNumber; i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        break;
-                    }
-                    iter.set(0, eb.getShift().get(0) / 2 + wdx * (2 * Math.random() - 1.0));
-                    iter.set(1, eb.getShift().get(1) / 2 + wdy * (2 * Math.random() - 1.0));
-                    iter.set(2, eb.getShift().get(2) / 2 + len * (2 * Math.random() - 1.0));
-                    psum += volumeFlux(iter);
-                }
-                sum.add(psum);
-                lt.countDown();
-            });
-        }
         try {
-            lt.await();
-        } catch (InterruptedException ex) {
+            // We need to synchronize threads
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            // Atomic adder
+            DoubleAdder sum = new DoubleAdder();
+            double wdx, wdy, len;
+            int mult = 3;
+            wdx = mult * (eb.getxWidth(0.0) * lp.getWidth(0.0) / Math.sqrt(eb.getxWidth2(0.0) + lp.getWidth2(0.0)));
+            wdy = mult * (eb.getyWidth(0.0) * lp.getWidth(0.0) / Math.sqrt(eb.getyWidth2(0.0) + lp.getWidth2(0.0)));
+            len = mult * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+            final int itNumber = Math.round(getNpGeometricFactor() / threadNumber);
+            /*
+             Splitting the job into a number of threads
+             */
+            for (int m = 0; m < threadNumber; m++) {
+                execs.execute(() -> {
+                    double psum = 0;
+                    SimpleMatrix iter = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    for (int i = 0; i < itNumber; i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        iter.set(0, eb.getShift().get(0) / 2 + wdx * (2 * Math.random() - 1.0));
+                        iter.set(1, eb.getShift().get(1) / 2 + wdy * (2 * Math.random() - 1.0));
+                        iter.set(2, eb.getShift().get(2) / 2 + len * (2 * Math.random() - 1.0));
+                        psum += volumeFlux(iter);
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
+            try {
+                lt.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            this.geometricFactor = 8 * wdx * wdy * len * sum.sum() / itNumber / threadNumber;
+        } finally {
             execs.shutdownNow();
-            Thread.currentThread().interrupt();
-            return;
         }
-        execs.shutdownNow();
-        this.geometricFactor = 8 * wdx * wdy * len * sum.sum() / itNumber / threadNumber;
     }
 
     /**
@@ -331,7 +339,7 @@ public class ThompsonSource implements Cloneable {
                 * Math.pow(eb.getGamma(), 5) / Math.pow((1 + gamma2 * th2 + 4 * ac * eb.getGamma()), 2) / (1 + 2 * gamma * ac)
                 * (1 + Math.pow((1 - gamma2 * th2) / (1 + gamma2 * th2), 2)) * Math.exp(-Math.pow((gamma - eb.getGamma()) / eb.getDelgamma() / eb.getGamma(), 2));
 
-        return new Double(res).isNaN() ? 0 : res;
+        return Double.isNaN(res) ? 0 : res;
     }
 
     /**
@@ -387,7 +395,7 @@ public class ThompsonSource implements Cloneable {
         // If the intensity is NaN, zero or less than zero then set all Stocks intensities to zero
         // If a Stocks intensity is NaN then set it to zero
         for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(res[i]).isNaN() || new Double(res[0]).isNaN() || res[0] <= 0) {
+            if (Double.isNaN(res[i]) || Double.isNaN(res[0]) || res[0] <= 0) {
                 res[i] = 0;
             }
         }
@@ -416,7 +424,7 @@ public class ThompsonSource implements Cloneable {
         } catch (TooManyEvaluationsException ex) {
             return 0;
         }
-        return new Double(res).isNaN() ? 0 : res;
+        return Double.isNaN(res) ? 0 : res;
     }
 
     /**
@@ -431,47 +439,49 @@ public class ThompsonSource implements Cloneable {
      */
     public double directionFrequencyFluxSpreadMonteCarlo(SimpleMatrix n, SimpleMatrix v0, double e) {
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        // We need to synchronize threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-        // Atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        double res;
-        final int itNumber = Math.round(getNpEmittance() / threadNumber);
-
-        // Splitting the job into a number of threads
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double rx, ry, tm, psum = 0;
-                SimpleMatrix dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
-                //Calculating a partial sum
-                for (int i = 0; i < itNumber; i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        break;
-                    }
-                    rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
-                    ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
-                    v.set(0, rx);
-                    v.set(1, ry);
-                    v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                    dv = v.minus(v0);
-                    tm = directionFrequencyFluxNoSpread(n, v, e) * eb.angleDistribution(dv.get(0), dv.get(1));
-                    psum += new Double(tm).isNaN() ? 0 : tm;
-                }
-                sum.add(psum);
-                lt.countDown();
-            });
-        }
         try {
-            lt.await();
-        } catch (InterruptedException ex) {
+            // We need to synchronize threads
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            // Atomic adder
+            DoubleAdder sum = new DoubleAdder();
+            double res;
+            final int itNumber = Math.round(getNpEmittance() / threadNumber);
+
+            // Splitting the job into a number of threads
+            for (int m = 0; m < threadNumber; m++) {
+                execs.execute(() -> {
+                    double rx, ry, tm, psum = 0;
+                    SimpleMatrix dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    //Calculating a partial sum
+                    for (int i = 0; i < itNumber; i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
+                        ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
+                        v.set(0, rx);
+                        v.set(1, ry);
+                        v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
+                        dv = v.minus(v0);
+                        tm = directionFrequencyFluxNoSpread(n, v, e) * eb.angleDistribution(dv.get(0), dv.get(1));
+                        psum += Double.isNaN(tm) ? 0 : tm;
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
+            try {
+                lt.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return 0;
+            }
+            // Outputting the final result
+            res = 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * sum.sum() / itNumber / threadNumber;
+            return Double.isNaN(res) ? 0 : res;
+        } finally {
             execs.shutdownNow();
-            Thread.currentThread().interrupt();
-            return 0;
         }
-        execs.shutdownNow();
-        // Outputting the final result
-        res = 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * sum.sum() / itNumber / threadNumber;
-        return new Double(res).isNaN() ? 0 : res;
     }
 
     /**
@@ -488,44 +498,42 @@ public class ThompsonSource implements Cloneable {
     public double[] directionFrequencyPolarizationSpreadIntegral(final SimpleMatrix n, final SimpleMatrix v0, final double e) throws InterruptedException {
         //An res for results
         double[] res = new double[NUMBER_OF_POL_PARAM];
-        //Creating a latch for threads
-        CountDownLatch lt = new CountDownLatch(NUMBER_OF_POL_PARAM);
         //Creating a pool of threads for calculations
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        //Calculating the polarization tensor elements
-        for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            int[] ia = new int[]{i};
-            execs.execute(() -> {
-                UnivariateFunction func = new UnivariateFrequencyPolarizationSpreadOuter(e, v0, n, ia[0]);
-                try {
-                    //Creating a separate inegrator for each thread
-                    res[ia[0]] = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                            RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT).
-                            integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func, -INT_RANGE * eb.getXSpread(), INT_RANGE * eb.getXSpread())
-                            - getShiftfactor() * SHIFT * 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread();
-                } catch (TooManyEvaluationsException ex) {
-                    res[ia[0]] = 0;
-                }
-                lt.countDown();
-            });
-        }
-        //Waiting for an interruption and shuting down threads if interrupted
         try {
-            lt.await();
-        } catch (InterruptedException ex) {
-            execs.shutdownNow();
-            throw ex;
-        }
-        execs.shutdownNow();
-
-        // If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
-        // If a Stocks intensity is NaN then set it to zero
-        for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(res[i]).isNaN() || new Double(res[0]).isNaN() || res[0] <= 0) {
-                res[i] = 0;
+            //Creating a latch for threads
+            CountDownLatch lt = new CountDownLatch(NUMBER_OF_POL_PARAM);
+            //Calculating the polarization tensor elements
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                int[] ia = new int[]{i};
+                execs.execute(() -> {
+                    UnivariateFunction func = new UnivariateFrequencyPolarizationSpreadOuter(e, v0, n, ia[0]);
+                    try {
+                        //Creating a separate inegrator for each thread
+                        res[ia[0]] = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
+                                RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT).
+                                integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func, -INT_RANGE * eb.getXSpread(), INT_RANGE * eb.getXSpread())
+                                - getShiftfactor() * SHIFT * 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread();
+                    } catch (TooManyEvaluationsException ex) {
+                        res[ia[0]] = 0;
+                    }
+                    lt.countDown();
+                });
             }
+            //Waiting for an interruption and shuting down threads if interrupted
+            lt.await();
+
+            // If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
+            // If a Stocks intensity is NaN then set it to zero
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                if (Double.isNaN(res[i]) || Double.isNaN(res[0]) || res[0] <= 0) {
+                    res[i] = 0;
+                }
+            }
+            return res;
+        } finally {
+            execs.shutdownNow();
         }
-        return res;
     }
 
     /**
@@ -544,60 +552,57 @@ public class ThompsonSource implements Cloneable {
         double[] res = new double[NUMBER_OF_POL_PARAM];
         //Creating a pool of threads for calculations
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        //The number of threads used to calculate Stocks parameters
-        final int itNumber = Math.round(getNpEmittance() / threadNumber);
-        //Calculating the polarization tensor elements
-        for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            int[] ia = new int[]{i};
-            // An atomic adder
-            DoubleAdder sum = new DoubleAdder();
-            //Creating a latch for the threads
-            CountDownLatch lt = new CountDownLatch(threadNumber);
-            for (int m = 0; m < threadNumber; m++) {
-                execs.execute(() -> {
-                    double rx, ry, rth, tm, psum = 0;
-                    SimpleMatrix dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
-                    //Calculating a partial sum
-                    for (int p = 0; p < itNumber; p++) {
-                        if (Thread.currentThread().isInterrupted()) {
-                            break;
+        try {
+            //The number of threads used to calculate Stocks parameters
+            final int itNumber = Math.round(getNpEmittance() / threadNumber);
+            //Calculating the polarization tensor elements
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                int[] ia = new int[]{i};
+                // An atomic adder
+                DoubleAdder sum = new DoubleAdder();
+                //Creating a latch for the threads
+                CountDownLatch lt = new CountDownLatch(threadNumber);
+                for (int m = 0; m < threadNumber; m++) {
+                    execs.execute(() -> {
+                        double rx, ry, rth, tm, psum = 0;
+                        SimpleMatrix dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                        //Calculating a partial sum
+                        for (int p = 0; p < itNumber; p++) {
+                            if (Thread.currentThread().isInterrupted()) {
+                                break;
+                            }
+                            rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
+                            ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
+                            v.set(0, rx);
+                            v.set(1, ry);
+                            v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
+                            dv = v.minus(v0);
+                            tm = directionFrequencyPolarizationNoSpread(n, v, e)[ia[0]] * eb.angleDistribution(dv.get(0), dv.get(1));
+                            psum += Double.isNaN(tm) ? 0 : tm;
                         }
-                        rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
-                        ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
-                        v.set(0, rx);
-                        v.set(1, ry);
-                        v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                        dv = v.minus(v0);
-                        tm = directionFrequencyPolarizationNoSpread(n, v, e)[ia[0]] * eb.angleDistribution(dv.get(0), dv.get(1));
-                        psum += new Double(tm).isNaN() ? 0 : tm;
-                    }
-                    //Adding to the full sum
-                    sum.add(psum);
-                    //Counting down the latch
-                    lt.countDown();
-                });
-            }
-            //Waiting for an interruption and shuting down threads if interrupted
-            try {
+                        //Adding to the full sum
+                        sum.add(psum);
+                        //Counting down the latch
+                        lt.countDown();
+                    });
+                }
+                //Waiting for an interruption and shuting down threads if interrupted
                 lt.await();
-            } catch (InterruptedException ex) {
-                execs.shutdownNow();
-                throw ex;
+                //Outputting the result for the i-th2 Stocks intensity
+                res[i] = 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * sum.sum() / itNumber / threadNumber;
             }
-            //Outputting the result for the i-th2 Stocks intensity
-            res[i] = 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * sum.sum() / itNumber / threadNumber;
-        }
-        //Shutting down the execution services
-        execs.shutdownNow();
 
-        // If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
-        // If a Stocks intensity is NaN then set it to zero
-        for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(res[i]).isNaN() || new Double(res[0]).isNaN() || res[0] <= 0) {
-                res[i] = 0;
+            // If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
+            // If a Stocks intensity is NaN then set it to zero
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                if (Double.isNaN(res[i]) || Double.isNaN(res[0]) || res[0] <= 0) {
+                    res[i] = 0;
+                }
             }
+            return res;
+        } finally {
+            execs.shutdownNow();
         }
-        return res;
     }
 
     /**
@@ -651,7 +656,7 @@ public class ThompsonSource implements Cloneable {
                 return 0;
             }
             //If the integral is NaN then set it as zero
-            return new Double(tmp).isNaN() ? 0 : tmp;
+            return Double.isNaN(tmp) ? 0 : tmp;
         }
     }
 
@@ -690,7 +695,7 @@ public class ThompsonSource implements Cloneable {
                 return 0;
             }
             //If the integral is NaN then set it as zero
-            return new Double(tmp).isNaN() ? 0 : tmp;
+            return Double.isNaN(tmp) ? 0 : tmp;
         }
     }
 
@@ -720,7 +725,7 @@ public class ThompsonSource implements Cloneable {
             SimpleMatrix dv = v.minus(v0);
             u = directionFrequencyFluxNoSpread(n, v, e) * eb.angleYDistribution(dv.get(1))
                     + getShiftfactor() * SHIFT;
-            return new Double(u).isNaN() ? 0 : u;
+            return Double.isNaN(u) ? 0 : u;
         }
     }
 
@@ -753,7 +758,7 @@ public class ThompsonSource implements Cloneable {
             // Normalization to the peak value
             u = directionFrequencyPolarizationNoSpread(n, v, e)[index] * eb.angleYDistribution(dv.get(1))
                     + getShiftfactor() * SHIFT;
-            return new Double(u).isNaN() ? 0 : u;
+            return Double.isNaN(u) ? 0 : u;
         }
     }
 
@@ -884,7 +889,7 @@ public class ThompsonSource implements Cloneable {
         u = 2.0 / Math.pow(Math.PI, 1.5) * Math.sqrt((lp.getWidth2(0.0)
                 + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0)
                 + eb.getyWidth2(0.0))) / len / lp.getWidth2(z1) / eb.getxWidth(z - z0) / eb.getyWidth(z - z0) * Math.exp(-K);
-        return new Double(u).isNaN() ? 0 : u;
+        return Double.isNaN(u) ? 0 : u;
     }
 
     /**
@@ -975,11 +980,11 @@ public class ThompsonSource implements Cloneable {
                 / Math.sqrt(Math.pow(lp.getLength() * n.get(0), 2) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2;
 
         try {
-            u = integrator.integrate(30000, func,
+            u = integrator.integrate(MAXIMAL_NUMBER_OF_BRILLIANCE_EVALUATIONS, func,
                     r0.normF() - semiwidth,
                     r0.normF() + semiwidth);
 
-            return new Double(u).isNaN() ? 0 : u * directionFrequencyFluxNoSpread(n, v, e);
+            return Double.isNaN(u) ? 0 : u * directionFrequencyFluxNoSpread(n, v, e);
         } catch (TooManyEvaluationsException ex) {
             return 0;
         }
@@ -1007,10 +1012,10 @@ public class ThompsonSource implements Cloneable {
                 / Math.sqrt(Math.pow(lp.getLength() * n.get(0), 2) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2;
 
         try {
-            mlt = integrator.integrate(30000, func,
+            mlt = integrator.integrate(MAXIMAL_NUMBER_OF_BRILLIANCE_EVALUATIONS, func,
                     r0.normF() - semiwidth,
                     r0.normF() + semiwidth);
-            mlt = new Double(mlt).isNaN() ? 0 : mlt;
+            mlt = Double.isNaN(mlt) ? 0 : mlt;
         } catch (TooManyEvaluationsException ex) {
             mlt = 0;
         }
@@ -1044,7 +1049,7 @@ public class ThompsonSource implements Cloneable {
                     r0.normF() - semiwidth,
                     r0.normF() + semiwidth);
 
-            return new Double(u).isNaN() ? 0 : u * (isIsMonteCarlo() ? directionFrequencyFluxSpreadMonteCarlo(n, v, e) : directionFrequencyFluxSpreadIntegral(n, v, e));
+            return Double.isNaN(u) ? 0 : u * (isIsMonteCarlo() ? directionFrequencyFluxSpreadMonteCarlo(n, v, e) : directionFrequencyFluxSpreadIntegral(n, v, e));
         } catch (TooManyEvaluationsException ex) {
             return 0;
         }
@@ -1072,10 +1077,10 @@ public class ThompsonSource implements Cloneable {
                 / Math.sqrt(Math.pow(lp.getLength() * n.get(0), 2) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2;
 
         try {
-            mlt = integrator.integrate(30000, func,
+            mlt = integrator.integrate(MAXIMAL_NUMBER_OF_BRILLIANCE_EVALUATIONS, func,
                     r0.normF() - semiwidth,
                     r0.normF() + semiwidth);
-            mlt = new Double(mlt).isNaN() ? 0 : mlt;
+            mlt = Double.isNaN(mlt) ? 0 : mlt;
         } catch (TooManyEvaluationsException ex) {
             mlt = 0;
         }
@@ -1198,11 +1203,11 @@ public class ThompsonSource implements Cloneable {
                 }
                 prob = polParam[0] / ray[10];
             }
-            if (!new Double(prob).isNaN()) {
+            if (!Double.isNaN(prob)) {
                 sum += prob;
             }
             lcn++;
-        } while (prob / prob0 < Math.random() || (new Double(prob)).isNaN());
+        } while (prob / prob0 < Math.random() || Double.isNaN(prob));
 
         // Calculating the rotated polarization vector and getting the full polarizaation state
         n = new SimpleMatrix(3, 1, true, new double[]{ray[3], ray[4], ray[5]});
