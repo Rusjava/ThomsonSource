@@ -30,7 +30,7 @@
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.6.3</version>
                 <configuration>
-                    <mainClass>${exec.mainClass}</mainClass>
+                    <mainClass>thomsonsource.ThomsonJFrame</mainClass>
                 </configuration>
             </plugin>
             <plugin>
