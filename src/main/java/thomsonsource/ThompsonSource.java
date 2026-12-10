@@ -256,7 +256,7 @@ public class ThompsonSource implements Cloneable {
                 SimpleMatrix iter = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
                 for (int i = 0; i < itNumber; i++) {
                     if (Thread.currentThread().isInterrupted()) {
-                        return;
+                        break;
                     }
                     iter.set(0, eb.getShift().get(0) / 2 + wdx * (2 * Math.random() - 1.0));
                     iter.set(1, eb.getShift().get(1) / 2 + wdy * (2 * Math.random() - 1.0));
@@ -270,7 +270,9 @@ public class ThompsonSource implements Cloneable {
         try {
             lt.await();
         } catch (InterruptedException ex) {
+            execs.shutdownNow();
             Thread.currentThread().interrupt();
+            return;
         }
         execs.shutdownNow();
         this.geometricFactor = 8 * wdx * wdy * len * sum.sum() / itNumber / threadNumber;
@@ -444,7 +446,7 @@ public class ThompsonSource implements Cloneable {
                 //Calculating a partial sum
                 for (int i = 0; i < itNumber; i++) {
                     if (Thread.currentThread().isInterrupted()) {
-                        return;
+                        break;
                     }
                     rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
                     ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
@@ -462,7 +464,9 @@ public class ThompsonSource implements Cloneable {
         try {
             lt.await();
         } catch (InterruptedException ex) {
+            execs.shutdownNow();
             Thread.currentThread().interrupt();
+            return 0;
         }
         execs.shutdownNow();
         // Outputting the final result
@@ -556,7 +560,7 @@ public class ThompsonSource implements Cloneable {
                     //Calculating a partial sum
                     for (int p = 0; p < itNumber; p++) {
                         if (Thread.currentThread().isInterrupted()) {
-                            return;
+                            break;
                         }
                         rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
                         ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
@@ -1150,6 +1154,11 @@ public class ThompsonSource implements Cloneable {
         if (iseSpread()) {
             prob0 *= eb.angleDistribution(0, 0);
             factor *= 4 * MULT * MULT * eb.getXSpread() * eb.getYSpread();
+        }
+        // Guard against a degenerate probability that would make the rejection
+        // sampling loop below never terminate.
+        if (!(prob0 > 0)) {
+            return ray;
         }
         do {
             if (Thread.currentThread().isInterrupted()) {

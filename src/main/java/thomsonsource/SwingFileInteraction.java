@@ -86,6 +86,9 @@ public class SwingFileInteraction implements FileInteraction {
         }
         try {
             SwingUtilities.invokeAndWait(runnable);
+        } catch (InterruptedException ex) {
+            // Restore the interrupt flag so callers can observe the interruption.
+            Thread.currentThread().interrupt();
         } catch (Exception ex) {
             // The dialog cannot be shown; treat it as a cancellation.
         }

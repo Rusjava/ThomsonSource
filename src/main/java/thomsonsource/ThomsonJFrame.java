@@ -397,8 +397,6 @@ public class ThomsonJFrame extends javax.swing.JFrame {
         jRadioButtonMenuItemLinearPolarized = new javax.swing.JRadioButtonMenuItem();
         jRadioButtonMenuItemCircularPolarized = new javax.swing.JRadioButtonMenuItem();
         jRadioButtonMenuItemAutoPolarized = new javax.swing.JRadioButtonMenuItem();
-        jSeparator3 = new javax.swing.JPopupMenu.Separator();
-        jMenuItemConv = new javax.swing.JMenuItem();
         jMenuOptions = new javax.swing.JMenu();
         jMenuItemLaserPolarization = new javax.swing.JMenuItem();
         jSeparator5 = new javax.swing.JPopupMenu.Separator();
@@ -1921,15 +1919,6 @@ public class ThomsonJFrame extends javax.swing.JFrame {
         jMenuPolarization.add(jRadioButtonMenuItemAutoPolarized);
 
         jMenuShadow.add(jMenuPolarization);
-        jMenuShadow.add(jSeparator3);
-
-        jMenuItemConv.setText("Converter...");
-        jMenuItemConv.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                jMenuItemConvActionPerformed(evt);
-            }
-        });
-        jMenuShadow.add(jMenuItemConv);
 
         jMenuBarMain.add(jMenuShadow);
 
@@ -3100,10 +3089,10 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                                     ray[1] *= 1e2;
                                     ray[2] *= 1e2;
                                     ray[10] *= 1e-2 / LaserPulse.HC;
-                                    ray[11] = i;
+                                    ray[11] = raycounter.getAndIncrement();
                                     //Writing a ray into the file
                                     shadowFile.write(ray);
-                                    setStatusBar((int) 100 * (raycounter.incrementAndGet() + 1) / rayNumber);
+                                    setStatusBar((int) 100 * (raycounter.get() + 1) / rayNumber);
                                 } catch (IOException | InterruptedException ex) {
                                     break;
                                 }
@@ -3484,19 +3473,6 @@ public class ThomsonJFrame extends javax.swing.JFrame {
         // TODO add your handling code here:
         brilForm.energy = TestValueWithMemory(0, 100000, energyValue, "46", oldStrings);
     }//GEN-LAST:event_energyValueActionPerformed
-
-    private void jMenuItemConvActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemConvActionPerformed
-        // Launching the ShadowFileConverter in a separate process using the current classpath
-        try {
-            String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator
-                    + (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win") ? "javaw.exe" : "java");
-            String classpath = System.getProperty("java.class.path");
-            new ProcessBuilder(javaBin, "-cp", classpath, "com.lpi.shadowfileconverter.Launcher")
-                    .inheritIO().start();
-        } catch (IOException ex) {
-            Logger.getLogger(ThomsonJFrame.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }//GEN-LAST:event_jMenuItemConvActionPerformed
 
     private void jRadioButtonMenuItemUnPolarizedItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_jRadioButtonMenuItemUnPolarizedItemStateChanged
         // Selecting no polarization
@@ -4357,7 +4333,6 @@ public class ThomsonJFrame extends javax.swing.JFrame {
     private javax.swing.JMenu jMenuHelp;
     private javax.swing.JMenuItem jMenuItemAbout;
     private javax.swing.JMenuItem jMenuItemBrilliance;
-    private javax.swing.JMenuItem jMenuItemConv;
     private javax.swing.JMenuItem jMenuItemExit;
     private javax.swing.JMenuItem jMenuItemGeometricFactor;
     private javax.swing.JMenuItem jMenuItemLaserPolarization;
@@ -4399,7 +4374,6 @@ public class ThomsonJFrame extends javax.swing.JFrame {
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JPopupMenu.Separator jSeparator1;
     private javax.swing.JPopupMenu.Separator jSeparator2;
-    private javax.swing.JPopupMenu.Separator jSeparator3;
     private javax.swing.JPopupMenu.Separator jSeparator4;
     private javax.swing.JPopupMenu.Separator jSeparator5;
     private javax.swing.JSlider jSlider_pickup;
