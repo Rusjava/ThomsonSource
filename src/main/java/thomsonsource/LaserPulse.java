@@ -16,8 +16,7 @@
  */
 package thomsonsource;
 
-import org.la4j.Vector;
-import org.la4j.vector.dense.BasicVector;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  * A class for laser pulse properties. All properties are in the SI system of
@@ -32,7 +31,7 @@ public class LaserPulse implements Cloneable {
         this.photonenergy = 1.204 * ElectronBunch.E;
         this.setPulseEnergy(0.1);
         this.rk = HC / this.photonenergy;
-        this.direction = new BasicVector(new double[]{0.0, 0.0, 1.0});
+        this.direction = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0});
         this.getDirection().set(2, Math.cos(0.052));
         this.getDirection().set(1, Math.sin(0.052));
     }
@@ -40,7 +39,7 @@ public class LaserPulse implements Cloneable {
     @Override
     public Object clone() throws CloneNotSupportedException {
         Object tm = super.clone();
-        ((LaserPulse) tm).setDirection(new BasicVector(new double[]{0.0, 0.0, 0.0}));
+        ((LaserPulse) tm).setDirection(new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0}));
         ((LaserPulse) tm).getDirection().set(0, this.getDirection().get(0));
         ((LaserPulse) tm).getDirection().set(1, this.getDirection().get(1));
         ((LaserPulse) tm).getDirection().set(2, this.getDirection().get(2));
@@ -154,7 +153,7 @@ public class LaserPulse implements Cloneable {
      *
      * @return the direction
      */
-    public final Vector getDirection() {
+    public final SimpleMatrix getDirection() {
         return direction;
     }
 
@@ -163,7 +162,7 @@ public class LaserPulse implements Cloneable {
      *
      * @param direction the direction to set
      */
-    public final void setDirection(Vector direction) {
+    public final void setDirection(SimpleMatrix direction) {
         this.direction = direction;
     }
 
@@ -260,7 +259,7 @@ public class LaserPulse implements Cloneable {
     /**
      * Mean direction of the laser pulse
      */
-    private Vector direction;
+    private SimpleMatrix direction;
 
     /**
      * Laser pulse Rayleigh length, m

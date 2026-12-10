@@ -60,8 +60,7 @@ import org.jfree.chart.renderer.PaintScale;
 import org.jfree.chart.renderer.xy.XYBlockRenderer;
 import org.jfree.chart.renderer.xy.XYLineAndShapeRenderer;
 
-import org.la4j.*;
-import org.la4j.vector.dense.*;
+import org.ejml.simple.SimpleMatrix;
 
 import static TextUtilities.MyTextUtilities.*;
 import java.net.URL;
@@ -120,10 +119,10 @@ public class ThomsonJFrame extends javax.swing.JFrame {
         this.fluxdata = new ColorChartParam() {
             @Override
             public double func(double thetax, double thetay) {
-                Vector v, n;
-                v = new BasicVector(new double[]{0.0, 0.0, 1.0});
-                n = new BasicVector(new double[]{thetax * 1e-3, thetay * 1e-3, 1.0});
-                n = n.divide(n.fold(Vectors.mkEuclideanNormAccumulator()));
+                SimpleMatrix v, n;
+                v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0});
+                n = new SimpleMatrix(3, 1, true, new double[]{thetax * 1e-3, thetay * 1e-3, 1.0});
+                n = n.divide(n.normF());
                 return 1e-6 * 1e-7 * tsource.directionFlux(n, v);
             }
         };
@@ -135,10 +134,10 @@ public class ThomsonJFrame extends javax.swing.JFrame {
         this.fluxcrossdata = new ColorChartParam() {
             @Override
             public double func(double e, double theta) {
-                Vector n, v;
-                v = new BasicVector(new double[]{0.0, 0.0, 1.0});
-                n = new BasicVector(new double[]{hoffset * 1e-3, theta * 1e-3, 1.0});
-                n = n.divide(n.fold(Vectors.mkEuclideanNormAccumulator()));
+                SimpleMatrix n, v;
+                v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0});
+                n = new SimpleMatrix(3, 1, true, new double[]{hoffset * 1e-3, theta * 1e-3, 1.0});
+                n = n.divide(n.normF());
                 return 1e-9 * 1e-7 * tsource.getGeometricFactor() * tsource.directionFrequencyFlux(n, v, e * ElectronBunch.E);
             }
         };
@@ -150,10 +149,10 @@ public class ThomsonJFrame extends javax.swing.JFrame {
         this.xenergydata = new ColorChartParam() {
             @Override
             public double func(double thetax, double thetay) {
-                Vector n, v;
-                v = new BasicVector(new double[]{0.0, 0.0, 1.0});
-                n = new BasicVector(new double[]{thetax * 1e-3, thetay * 1e-3, 1.0});
-                n = n.divide(n.fold(Vectors.mkEuclideanNormAccumulator()));
+                SimpleMatrix n, v;
+                v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0});
+                n = new SimpleMatrix(3, 1, true, new double[]{thetax * 1e-3, thetay * 1e-3, 1.0});
+                n = n.divide(n.normF());
                 return tsource.directionEnergy(n, v) / ElectronBunch.E * 1e-3;
             }
         };
@@ -2711,8 +2710,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getLaserPulse().getDirection().set(1, Math.sin(x));
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * 1e-15 * normfactor;
                         });
                         break;
@@ -2723,8 +2722,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             double x = xp * brilForm.conversionValues[brilForm.selectedItemIndexClone];
                             brilForm.tsourceclone.getLaserPulse().setDelay(x);
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * 1e-15 * normfactor;
                         });
                         break;
@@ -2736,8 +2735,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().getShift().set(2, x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2750,8 +2749,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().setBetay(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2764,8 +2763,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().setEpsy(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2777,8 +2776,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().setEpsx(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2790,8 +2789,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().setEpsy(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2803,8 +2802,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getLaserPulse().setRlength(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2818,8 +2817,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().setyWidth(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2831,8 +2830,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             brilForm.tsourceclone.getElectronBunch().setDelgamma(x);
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -2842,8 +2841,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             double e = xp * brilForm.conversionValues[brilForm.selectedItemIndexClone];
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0.0, 0.0, 0.0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0.0, 0.0, 1.0}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0}),
                                     e) * normfactor;
                         });
                         break;
@@ -2853,8 +2852,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                             double e = brilForm.energyclone * ElectronBunch.E * 1e3;
                             brilForm.tsourceclone.calculateTotalFlux();
                             setStatusBar((xp - offset) / step / (xsize - 1));
-                            return brilForm.tsourceclone.directionFrequencyBrilliance(new BasicVector(new double[]{0, 0, 0}),
-                                    new BasicVector(new double[]{Math.sin(ang), 0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}),
+                            return brilForm.tsourceclone.directionFrequencyBrilliance(new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                                    new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang), 0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}),
                                     e) * normfactor;
                         });
                         break;
@@ -3083,7 +3082,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                 CountDownLatch lt = new CountDownLatch(tsource.getThreadNumber());
                 AtomicInteger raycounter = new AtomicInteger();
                 // Open a file for rays
-                try (ShadowFiles shadowFile = new ShadowFiles(true, true, ThompsonSource.NUMBER_OF_COLUMNS, rayNumber, bFile)) {
+                try (ShadowFiles shadowFile = new ShadowFiles(true, true, ThompsonSource.NUMBER_OF_COLUMNS, rayNumber, bFile,
+                        new SwingFileInteraction())) {
                     bFile = shadowFile.getFile();
                     for (int th = 0; th < tsourceRayClone.getThreadNumber(); th++) {
                         //Creating multiple threads to accelerate calculations
@@ -3112,6 +3112,7 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                         });
                     }
                     lt.await();
+                    shadowFile.commit();
                 } catch (InterruptedException ex) {
                     excs.shutdownNow();
                     throw ex;
@@ -3485,9 +3486,13 @@ public class ThomsonJFrame extends javax.swing.JFrame {
     }//GEN-LAST:event_energyValueActionPerformed
 
     private void jMenuItemConvActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemConvActionPerformed
+        // Launching the ShadowFileConverter in a separate process using the current classpath
         try {
-            // TODO add your handling code here:
-            Runtime.getRuntime().exec("javaw.exe -jar lib\\ShadowFileConverter.jar");
+            String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator
+                    + (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win") ? "javaw.exe" : "java");
+            String classpath = System.getProperty("java.class.path");
+            new ProcessBuilder(javaBin, "-cp", classpath, "com.lpi.shadowfileconverter.Launcher")
+                    .inheritIO().start();
         } catch (IOException ex) {
             Logger.getLogger(ThomsonJFrame.class.getName()).log(Level.SEVERE, null, ex);
         }
@@ -3698,8 +3703,8 @@ public class ThomsonJFrame extends javax.swing.JFrame {
                         //If the same point, use the saved values
                         if (xpcash[0] != xp) {
                             try {
-                                res = polForm.tsourceclone.directionFrequencyPolarization(new BasicVector(new double[]{Math.sin(ang),
-                                    0, Math.cos(ang)}), new BasicVector(new double[]{0, 0, 1}), e);
+                                res = polForm.tsourceclone.directionFrequencyPolarization(new SimpleMatrix(3, 1, true, new double[]{Math.sin(ang),
+                                    0, Math.cos(ang)}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}), e);
                             } catch (InterruptedException ex) {
                                 Thread.currentThread().interrupt();
                                 return fn.get(ia[0]).apply(rescash);

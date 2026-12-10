@@ -17,7 +17,7 @@
 package thomsonsource;
 
 import java.util.function.Function;
-import org.la4j.vector.dense.BasicVector;
+import org.ejml.simple.SimpleMatrix;
 import java.util.List;
 
 /**
@@ -190,10 +190,10 @@ public class LinearChartParam {
         double[] umaxt = new double[sz];
         double[] umint = new double[sz];
         for (int k = 0; k < sz; k++) {
-            umaxt[k] = (new BasicVector(data[k])).max();
-            umint[k] = (new BasicVector(data[k])).min();
+            umaxt[k] = (new SimpleMatrix(data[k].length, 1, true, data[k])).elementMax();
+            umint[k] = (new SimpleMatrix(data[k].length, 1, true, data[k])).elementMin();
         }
-        umax = (new BasicVector(umaxt)).max();
-        umin = (new BasicVector(umint)).min();
+        umax = (new SimpleMatrix(umaxt.length, 1, true, umaxt)).elementMax();
+        umin = (new SimpleMatrix(umint.length, 1, true, umint)).elementMin();
     }
 }

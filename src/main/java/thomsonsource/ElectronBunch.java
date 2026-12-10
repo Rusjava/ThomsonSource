@@ -16,8 +16,7 @@
  */
 package thomsonsource;
 
-import org.la4j.Vector;
-import org.la4j.vector.dense.BasicVector;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  * A class for the electron bunch properties. All properties are in the SI
@@ -32,13 +31,13 @@ public class ElectronBunch implements Cloneable {
      * Constructor creating vector shift
      */
     public ElectronBunch() {
-        shift = new BasicVector(new double[]{0.0, 0.0, 0.0});
+        shift = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
     }
 
     @Override
     public Object clone() throws CloneNotSupportedException {
         Object tm = super.clone();
-        ((ElectronBunch) tm).setShift(new BasicVector(new double[]{0.0, 0.0, 0.0}));
+        ((ElectronBunch) tm).setShift(new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0}));
         ((ElectronBunch) tm).getShift().set(0, this.getShift().get(0));
         ((ElectronBunch) tm).getShift().set(1, this.getShift().get(1));
         ((ElectronBunch) tm).getShift().set(2, this.getShift().get(2));
@@ -164,14 +163,14 @@ public class ElectronBunch implements Cloneable {
     /**
      * @return the shift
      */
-    public Vector getShift() {
+    public SimpleMatrix getShift() {
         return shift;
     }
 
     /**
      * @param shift the shift to set
      */
-    public void setShift(Vector shift) {
+    public void setShift(SimpleMatrix shift) {
         this.shift = shift;
     }
 
@@ -359,7 +358,7 @@ public class ElectronBunch implements Cloneable {
     /**
      * Electron bunch shift relative to the laser pulse, m
      */
-    private Vector shift;
+    private SimpleMatrix shift;
 
     /**
      * The charge of electron
