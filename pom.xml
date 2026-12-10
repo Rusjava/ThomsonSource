@@ -47,7 +47,7 @@
                         <manifest>
                             <addClasspath>true</addClasspath>
                             <classpathPrefix>lib/</classpathPrefix>
-                            <mainClass>${exec.mainClass}</mainClass>
+                            <mainClass>thomsonsource.ThomsonJFrame</mainClass>
                         </manifest>
                         <manifestEntries>
                             <Implementation-Title>Thomson source simulations</Implementation-Title>
