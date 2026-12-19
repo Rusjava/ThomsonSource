@@ -3,3 +3,7 @@
 /dist/
 /Compiled programs/
 /lib/
+/nbproject/
+/oasys2-widget/
+/.idea/
+/target/
