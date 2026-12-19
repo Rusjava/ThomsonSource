@@ -188,7 +188,7 @@ public class ThomsonFX extends Application {
     private boolean darkTheme = false;
 
     /** Application name, used in window titles. */
-    private static final String APP_NAME = "TSourceXG";
+    private static final String APP_NAME = "TSourceNXE";
 
     private final String[] paramNames = new String[]{"Electron_energy_MeV", "Electron_bunch_charge_nQ",
         "Electron_bunch_relative_energy_spread_%", "Electron_bunch_length_ps",
@@ -204,7 +204,7 @@ public class ThomsonFX extends Application {
     @Override
     public void start(Stage stage) {
         primaryStage = stage;
-        stage.setTitle("TSourceXG");
+        stage.setTitle("TSourceNXE");
         stage.setMinWidth(750);
         // Close any open calculation-box and secondary windows when the main
         // window closes. Iterate over snapshots: each window's onHidden handler
@@ -1532,13 +1532,14 @@ public class ThomsonFX extends Application {
     private void showAbout() {
         String version = readVersion();
 
-        Label appTitle = new Label("TSourceXG");
+        Label appTitle = new Label("TSourceNXE");
         appTitle.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
-        Label subtitle = new Label("Thomson source simulations");
+        Label subtitle = new Label("Non-linear Thomson source simulations");
         Label versionLabel = new Label("Version " + version);
         Label authorLabel = new Label("Author: Ruslan Feshchenko");
         Label description = new Label("Calculates the intensity, brilliance and polarization of the "
-                + "Thomson laser-electron X-ray source and generates ray sets for use with the SHADOW code.");
+                + "laser-electron X-ray source in the linear and non-linear Thomson scattering regimes and "
+                + "generates ray sets for use with the SHADOW code.");
         description.setWrapText(true);
         description.setMaxWidth(420);
 
@@ -1561,7 +1562,7 @@ public class ThomsonFX extends Application {
 
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(primaryStage);
-        dialog.setTitle("About TSourceXG");
+        dialog.setTitle("About TSourceNXE");
         dialog.getDialogPane().setContent(content);
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         if (darkTheme) {

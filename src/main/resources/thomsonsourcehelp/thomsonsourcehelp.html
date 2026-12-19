@@ -1,4 +1,4 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2//EN">
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <!--
 Copyright (C) 2026 Ruslan Feshchenko
 
@@ -15,26 +15,28 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-version: 3.1
+version: 5.1
 -->
 <html lang="en">
 <head>
     <meta http-equiv="content-type" content="text/html; charset=UTF-8">
-    <title>TSourceXG user guide</title>
+    <title>TSourceNXE user guide</title>
     <link href="thomsonsourcehelp.css" type="text/css" rel="stylesheet">
 </head>
 <body>
-    <h1>TSourceXG user guide</h1>
+    <h1>TSourceNXE user guide</h1>
 
     <div class="intro">
-        <p>TSourceXG provides fast estimates of a Thomson laser-electron X-ray source: the
-        total photon flux, the X-ray flux, the spectral brilliance and the polarization in a
-        given direction. It also generates ray sets for use with the SHADOW ray-tracing code.</p>
-        <p>The main window sets the source parameters and plots the photon flux and energy.
-        Three calculation boxes plot the spectral brilliance, the total flux (or geometric
-        factor) and the polarization as a function of a chosen parameter.</p>
-        <p>The source parameters can be saved to a file and loaded back, and the plots produced
-        by the calculation boxes can be saved to a file as well.</p>
+        <p>TSourceNXE provides fast estimates of a laser-electron X-ray source in the linear and
+        non-linear Thomson scattering regimes: the total photon flux, the X-ray flux, the spectral
+        brilliance and the polarization in a given direction. It also generates ray sets for use with
+        the SHADOW ray-tracing code.</p>
+        <p>The main window sets the source parameters and plots the photon flux and energy. Five
+        calculation boxes plot the spectral brilliance and the polarization in the linear and
+        non-linear cases, and the total flux (or geometric factor), each as a function of a chosen
+        parameter.</p>
+        <p>The source parameters can be saved to a file and loaded back, and the plots produced by the
+        calculation boxes can be saved to a file as well.</p>
     </div>
 
     <div class="toc">
@@ -108,20 +110,22 @@ version: 3.1
         </ul>
 
         <h2><a name="calculation">Calculation menu</a></h2>
-        <p>The <em>Calculation</em> menu provides access to three calculation boxes: the spectral
-        brilliance, the exact and approximate total flux (or geometric factor), and the radiation
-        polarization (the three Stokes parameters and the degree of polarization).</p>
-        <p>Each quantity is calculated by pressing the <strong>Calculate</strong> button and is
-        plotted as a function of a parameter chosen from a drop-down box. The desired parameter range
-        is entered using two text fields; the other source parameters are taken from the main window.
-        The result can be saved to a file with the <strong>Save</strong> button.</p>
+        <p>The <em>Calculation</em> menu provides access to five calculation boxes: the spectral
+        brilliance and the radiation polarization (the three Stokes parameters and the degree of
+        polarization) in the <em>linear</em> and <em>non-linear</em> cases, and the exact and
+        approximate total flux (or geometric factor). In the non-linear boxes an additional
+        <strong>Order number</strong> field sets the non-linear order number used in the calculation.</p>
+        <p>Each quantity is calculated by pressing the <strong>Calculate</strong> button and is plotted
+        as a function of a parameter chosen from a drop-down box. The desired parameter range is entered
+        using two text fields; the other source parameters are taken from the main window. The result can
+        be saved to a file with the <strong>Save</strong> button.</p>
         <p>The brilliance and polarization boxes also let you choose whether the transverse velocity
-        spread of the electrons is taken into account. The observation angle, the azimuthal angle of
-        the observation direction and the X-ray energy can be specified as well. The azimuthal angle
-        is measured in degrees around the electron-beam direction; at zero the observation direction
-        lies in the x-z plane. The polarization Stokes parameters are given in the observer's frame,
-        that is relative to the scattering plane defined by the electron-beam direction and the
-        observation direction.</p>
+        spread of the electrons is taken into account. The observation angle, the azimuthal angle of the
+        observation direction and the X-ray energy can be specified as well. The azimuthal angle is
+        measured in degrees around the electron-beam direction; at zero the observation direction lies in
+        the x-z plane. The polarization Stokes parameters are given in the observer's frame, that is
+        relative to the scattering plane defined by the electron-beam direction and the observation
+        direction.</p>
         <p>The calculation boxes are separate windows; they are closed automatically when the main
         window is closed.</p>
 
@@ -143,15 +147,14 @@ version: 3.1
             <li><strong>Graph parameters...</strong> &ndash; additional graph parameters.</li>
             <li><strong>Numerical parameters...</strong> &ndash; the number of points in the Monte-Carlo
             calculation of the geometric factor and in the averaging over electron directions, the
-            numerical integration precision and the number of threads. The deterministic integration
-            uses an adaptive Gauss-Legendre scheme, and the Monte-Carlo averaging uses a low-discrepancy
-            (Sobol) sequence, so both are fast and smooth.</li>
+            numerical integration precision and the number of threads. The deterministic integration uses
+            an adaptive Gauss-Legendre scheme, and the Monte-Carlo averaging uses a low-discrepancy (Sobol)
+            sequence, so both are fast and smooth.</li>
             <li><strong>Velocity spread</strong> &ndash; whether the transverse velocity spread is taken
             into account in the main-window calculations and when generating rays for SHADOW.</li>
-            <li><strong>Monte-Carlo</strong> &ndash; whether the averaging over electron directions is
-            done with the Monte-Carlo method rather than by direct (deterministic) integration. The
-            Monte-Carlo method uses a low-discrepancy sequence, so its results are smooth and reproducible.</li>
-            <li><strong>Compton</strong> &ndash; whether the Compton cross-sections are used.</li>
+            <li><strong>Monte-Carlo</strong> &ndash; whether the averaging over electron directions is done
+            with the Monte-Carlo method rather than by direct (deterministic) integration. The Monte-Carlo
+            method uses a low-discrepancy sequence, so its results are smooth and reproducible.</li>
             <li><strong>Theme</strong> &ndash; switches between the light and dark appearance of the
             application (the window controls and the charts).</li>
         </ul>
@@ -164,7 +167,7 @@ version: 3.1
     </div>
 
     <div class="footer">
-        <p>TSourceXG &ndash; Thomson source simulations</p>
+        <p>TSourceNXE &ndash; Non-linear Thomson source simulations</p>
     </div>
 </body>
 </html>
