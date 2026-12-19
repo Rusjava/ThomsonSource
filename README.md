@@ -6,15 +6,15 @@ generates ray sets for use with the SHADOW code.
 
 ## Build
 
-Requires JDK 26 or newer. The project ships with the Maven wrapper, so from the
-project directory run:
+Requires JDK 26 or newer and Maven (e.g. the Maven bundled with NetBeans). From
+the project directory run:
 
-    mvnw package
+    mvn package
 
 which produces `target/ThomsonSource-5.1.jar` (and copies the runtime
 dependencies into `target/lib`). To run the application:
 
-    mvnw exec:java
+    mvn exec:java
 
 or, after packaging:
 
@@ -22,10 +22,9 @@ or, after packaging:
 
 ## Dependencies
 
-The build depends on the local artifacts `com.lpi:ShadowFileConverter:4.1.0`
-and (historically) `com.lpi:TextUtilities:1.1`. Install them into the local
-Maven repository by running `mvn install` in the ShadowFileConverter project
-before building.
+The build depends on the local artifact `com.lpi:ShadowFileConverter:4.1.0`.
+Install it into the local Maven repository by running `mvn install` in the
+ShadowFileConverter project before building.
 
 ## License
 
