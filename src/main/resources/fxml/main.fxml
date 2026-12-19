@@ -63,6 +63,12 @@
                         <MenuItem text="Graph parameters..." onAction="#showGraphParameters"/>
                         <MenuItem text="Numerical parameters..." onAction="#showNumericalParameters"/>
                         <MenuItem text="Order number..." onAction="#showOrderNumber"/>
+                        <SeparatorMenuItem/>
+                        <CheckMenuItem fx:id="spreadCheckItem" text="Velocity spread" selected="false"
+                                       onAction="#onSpreadChanged"/>
+                        <CheckMenuItem fx:id="monteCarloCheckItem" text="Monte-Carlo" selected="true"
+                                       onAction="#onMonteCarloChanged"/>
+                        <SeparatorMenuItem/>
                         <Menu text="Theme">
                             <items>
                                 <RadioMenuItem text="Light" toggleGroup="$themeGroup" selected="true"
@@ -71,11 +77,6 @@
                                                onAction="#onDarkTheme"/>
                             </items>
                         </Menu>
-                        <SeparatorMenuItem/>
-                        <CheckMenuItem fx:id="spreadCheckItem" text="Velocity spread" selected="false"
-                                       onAction="#onSpreadChanged"/>
-                        <CheckMenuItem fx:id="monteCarloCheckItem" text="Monte-Carlo" selected="true"
-                                       onAction="#onMonteCarloChanged"/>
                     </items>
                 </Menu>
                 <Menu text="Help">
