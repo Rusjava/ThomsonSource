@@ -64,8 +64,10 @@ if (-not (Test-Path $jpackage)) {
 # (a .NET global tool) it must be on PATH or pointed to by the WIX variable.
 # ----------------------------------------------------------------------
 function Get-WixToolset {
-    # WiX 3.x (standalone, no .NET required).
-    $wix3 = Get-ChildItem "$env:ProgramFiles\WiX Toolset v3.*\bin\candle.exe" -ErrorAction SilentlyContinue |
+    # WiX 3.x (standalone, no .NET required). Check both 64- and 32-bit
+    # Program Files (the WiX 3.14 installer defaults to the latter).
+    $wix3 = Get-ChildItem "$env:ProgramFiles\WiX Toolset v3.*\bin\candle.exe",
+                          "${env:ProgramFiles(x86)}\WiX Toolset v3.*\bin\candle.exe" -ErrorAction SilentlyContinue |
         Select-Object -First 1 -ExpandProperty FullName
     if ($wix3) { return @{ Path = $wix3; Kind = "WiX 3.x" } }
 
@@ -98,8 +100,14 @@ or WiX 4 via:
 "@
 }
 
-# Point jpackage at a WiX 4 .NET tool if that is what we found.
-if ($wix.Kind -eq "WiX 4 (.NET tool)") {
+# Point jpackage at WiX. jpackage locates WiX 3.x via candle.exe/light.exe on
+# PATH, and WiX 4 via the WIX variable / wix.exe on PATH.
+if ($wix.Kind -eq "WiX 3.x") {
+    $wixBin = Split-Path $wix.Path -Parent
+    if (($env:PATH -split ';') -notcontains $wixBin) {
+        $env:PATH = "$wixBin;$env:PATH"
+    }
+} elseif ($wix.Kind -eq "WiX 4 (.NET tool)") {
     $env:WIX = Split-Path $wix.Path -Parent
     # A .NET global tool needs the .NET runtime to run; fail early if missing.
     & $wix.Path --version *> $null
