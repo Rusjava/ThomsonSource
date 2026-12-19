@@ -16,6 +16,9 @@
  */
 package thomsonsource;
 
+import com.lpi.shadowfileconverter.RayFile;
+import com.lpi.shadowfileconverter.RayFiles;
+import com.lpi.shadowfileconverter.RayFormat;
 import electronbunch.AbstractElectronBunch;
 import electronbunch.GaussianElectronBunch;
 import java.io.File;
@@ -26,26 +29,26 @@ import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.*;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.DoubleAdder;
 import java.util.function.Consumer;
 import laserpulse.AbstractLaserPulse;
 import laserpulse.GaussianLaserPulse;
 import org.apache.commons.math3.analysis.UnivariateFunction;
 import org.apache.commons.math3.analysis.integration.BaseAbstractUnivariateIntegrator;
-import org.apache.commons.math3.analysis.integration.RombergIntegrator;
 import org.apache.commons.math3.complex.Complex;
-import org.apache.commons.math3.exception.TooManyEvaluationsException;
-import org.la4j.Matrix;
-import org.la4j.Vector;
-import org.la4j.Vectors;
-import org.la4j.vector.dense.BasicVector;
-import shadowfileconverter.ShadowFiles;
+import org.apache.commons.math3.exception.MaxCountExceededException;
+import org.apache.commons.math3.random.SobolSequenceGenerator;
+import org.apache.commons.math3.special.Erf;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  * An abstract class for Thomson source. Methods that calculated scattering by
  * one electron need to be defined.
  *
- * @version 1.43
+ * @version 1.44
  * @author Ruslan Feshchenko
  */
 public abstract class AbstractThomsonSource implements Cloneable {
@@ -74,8 +77,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
             "X-emittance_mm*mrad", "Y-emittance_mm*mrad", "Beta-x_function_mm", "Beta-y_function_mm", "Photon_energy_eV",
             "Pulse_energy_mJ", "Laser_pulse_length_ps", "Rayleigh_length_mm",
             "Pulse_frequency_MHz", "Delay_ps", "X-shift_mm",
-            "Y-shift_mm", "Z-shift_mm", "Laser-electron_direction_x",
-            "Laser-electron_direction_y", "Laser-electron_direction_z", "Laser-electron_angle_mrad"};
+            "Y-shift_mm", "Z-shift_mm", "Laser-electron_angle_mrad"};
     }
     /**
      * Names of Thomson source parameters
@@ -107,9 +109,9 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     public static final double AS = 1.704509e3;
     /**
-     * A numerical shift to improve convergence of integrals
+     * Square root of two, used for mapping uniform samples to standard normals.
      */
-    public static final double SHIFT = 1e10;
+    private static final double SQRT2 = Math.sqrt(2);
     /**
      * Angle range for rays exported for Shadow in the X-direction
      */
@@ -130,11 +132,6 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * Number of points in Monte Carlo calculation of the geometric factor
      */
     protected int npGeometricFactor = 50000;
-    /**
-     * A shift factor to improve numerical integral convergence in polarization
-     * calculations
-     */
-    private double shiftfactor = 1;
     /**
      * Precision in calculations of the brilliance
      */
@@ -192,6 +189,13 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     protected double[] ksi = null;
 
+    /**
+     * Cached deterministic (Sobol-mapped) Gaussian samples reused by the
+     * emittance Monte-Carlo methods so a scan produces a smooth curve.
+     */
+    private double[][] emittanceSamples;
+    private int emittanceSamplesPoints = -1;
+
     @Override
     public Object clone() throws CloneNotSupportedException {
         Object tm = super.clone();
@@ -200,6 +204,8 @@ public abstract class AbstractThomsonSource implements Cloneable {
         ((AbstractThomsonSource) tm).montecarlocounter = new AtomicLong();
         ((AbstractThomsonSource) tm).rayCounter = new AtomicInteger();
         ((AbstractThomsonSource) tm).partialFlux = new DoubleAdder();
+        ((AbstractThomsonSource) tm).emittanceSamples = null;
+        ((AbstractThomsonSource) tm).emittanceSamplesPoints = -1;
         if (ksi != null) {
             ((AbstractThomsonSource) tm).ksi = (double[]) ksi.clone();
         }
@@ -222,6 +228,17 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     public AbstractLaserPulse getLaserPulse() {
         return lp;
+    }
+
+    /**
+     * Creates an adaptive Gauss-Legendre integrator using the configured
+     * precision.
+     *
+     * @return a new integrator
+     */
+    protected BaseAbstractUnivariateIntegrator newIntegrator() {
+        return new AdaptiveLegendreGaussIntegrator(15, getPrecision(),
+                BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY);
     }
 
     /**
@@ -249,50 +266,85 @@ public abstract class AbstractThomsonSource implements Cloneable {
     }
 
     /**
+     * Returns (lazily generating and caching) a set of standard-normal samples
+     * derived from a low-discrepancy Sobol sequence, reused across evaluations.
+     *
+     * @param np total number of emittance Monte-Carlo points
+     * @param threads number of threads
+     * @return a {@code [totalPoints][2]} array of standard-normal samples
+     */
+    private double[][] getEmittanceSamples(int np, int threads) {
+        final int itNumber = (int) Math.round((double) np / threads);
+        final int total = itNumber * threads;
+        if (emittanceSamples != null && emittanceSamplesPoints == total) {
+            return emittanceSamples;
+        }
+        double[][] samples = new double[total][2];
+        SobolSequenceGenerator sobol = new SobolSequenceGenerator(2);
+        for (int i = 0; i < total; i++) {
+            double[] u = sobol.nextVector();
+            double u0 = Math.min(Math.max(u[0], 1e-12), 1 - 1e-12);
+            double u1 = Math.min(Math.max(u[1], 1e-12), 1 - 1e-12);
+            samples[i][0] = SQRT2 * Erf.erfInv(2 * u0 - 1);
+            samples[i][1] = SQRT2 * Erf.erfInv(2 * u1 - 1);
+        }
+        emittanceSamples = samples;
+        emittanceSamplesPoints = total;
+        return samples;
+    }
+
+    /**
      * A method calculating the geometric factor
      *
      */
     public final void calculateGeometricFactor() {
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        // We need to synchronize threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-        // Atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        double wdx;
-        double wdy;
-        double len;
-        int mult = 2;
-        wdx = mult * Math.max(eb.getxWidth(0.0) + Math.abs(eb.getShift().get(0)) / 2, lp.getWidth(0.0) + Math.abs(eb.getShift().get(0)) / 2);
-        wdy = mult * Math.max(eb.getyWidth(0.0) + Math.abs(eb.getShift().get(1)) / 2, lp.getWidth(0.0) + Math.abs(eb.getShift().get(1)) / 2);
-        len = mult * Math.max(eb.getLength() + Math.abs(eb.getShift().get(2)) / 2, lp.getLength() + Math.abs(eb.getShift().get(2)) / 2);
-        final int itNumber = Math.round(getNpGeometricFactor() / threadNumber);
-        /*
-        Splitting the job into a number of threads
-         */
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double psum = 0;
-                Vector iter = new BasicVector(new double[]{0.0, 0.0, 0.0});
-                for (int i = 0; i < itNumber; i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-                    iter.set(0, eb.getShift().get(0) / 2 + wdx * (2 * Math.random() - 1.0));
-                    iter.set(1, eb.getShift().get(1) / 2 + wdy * (2 * Math.random() - 1.0));
-                    iter.set(2, eb.getShift().get(2) / 2 + len * (2 * Math.random() - 1.0));
-                    psum += volumeFlux(iter);
-                }
-                sum.add(psum);
-                lt.countDown();
-            });
-        }
         try {
-            lt.await();
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            DoubleAdder sum = new DoubleAdder();
+            double wdx;
+            double wdy;
+            double len;
+            int mult = 3;
+            wdx = mult * (eb.getxWidth(0.0) * lp.getWidth(0.0) / Math.sqrt(eb.getxWidth2(0.0) + lp.getWidth2(0.0)));
+            wdy = mult * (eb.getyWidth(0.0) * lp.getWidth(0.0) / Math.sqrt(eb.getyWidth2(0.0) + lp.getWidth2(0.0)));
+            len = mult * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+            final int itNumber = Math.round(getNpGeometricFactor() / threadNumber);
+            final int totalPoints = itNumber * threadNumber;
+            // Low-discrepancy Sobol points generated once and split between threads.
+            final double[][] points = new double[totalPoints][3];
+            SobolSequenceGenerator sobol = new SobolSequenceGenerator(3);
+            for (int i = 0; i < totalPoints; i++) {
+                points[i] = sobol.nextVector();
+            }
+            for (int m = 0; m < threadNumber; m++) {
+                final int start = m * itNumber;
+                execs.execute(() -> {
+                    double psum = 0;
+                    SimpleMatrix iter = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    for (int i = start; i < start + itNumber; i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        iter.set(0, eb.getShift().get(0) / 2 + wdx * (2 * points[i][0] - 1.0));
+                        iter.set(1, eb.getShift().get(1) / 2 + wdy * (2 * points[i][1] - 1.0));
+                        iter.set(2, eb.getShift().get(2) / 2 + len * (2 * points[i][2] - 1.0));
+                        psum += volumeFlux(iter);
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
+            try {
+                lt.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            this.geometricFactor = 8 * wdx * wdy * len * sum.sum() / itNumber / threadNumber;
+        } finally {
+            execs.shutdownNow();
         }
-        execs.shutdownNow();
-        this.geometricFactor = 8 * wdx * wdy * len * sum.sum() / itNumber / threadNumber;
     }
 
     /**
@@ -306,7 +358,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyFlux(Vector n, Vector v, Vector r, double e) throws InterruptedException {
+    public double directionFrequencyFlux(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e) throws InterruptedException {
         return iseSpread() ? (isMonteCarlo() ? directionFrequencyFluxSpreadMonteCarlo(n, v, r, e) : directionFrequencyFluxSpreadIntegral(n, v, r, e)) : directionFrequencyFluxNoSpread(n, v, r, e);
     }
 
@@ -322,7 +374,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyFluxSpread(Vector n, Vector v, Vector r, double e) throws InterruptedException {
+    public double directionFrequencyFluxSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e) throws InterruptedException {
         return isMonteCarlo() ? directionFrequencyFluxSpreadMonteCarlo(n, v, r, e) : directionFrequencyFluxSpreadIntegral(n, v, r, e);
     }
 
@@ -338,7 +390,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double[] directionFrequencyPolarizationSpread(Vector n, Vector v, Vector r, double e) throws InterruptedException {
+    public double[] directionFrequencyPolarizationSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e) throws InterruptedException {
         return isMonteCarlo() ? directionFrequencyPolarizationSpreadMonteCarlo(n, v, r, e) : directionFrequencyPolarizationSpreadIntegral(n, v, r, e);
     }
 
@@ -355,7 +407,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyPolarizationSpread(Vector n, Vector v, Vector r, double e, int index) throws InterruptedException {
+    public double directionFrequencyPolarizationSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e, int index) throws InterruptedException {
         return isMonteCarlo() ? directionFrequencyPolarizationSpreadMonteCarlo(n, v, r, e, index) : directionFrequencyPolarizationSpreadIntegral(n, v, r, e, index);
     }
 
@@ -370,7 +422,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double[] directionFrequencyPolarization(Vector n, Vector v, Vector r, double e) throws InterruptedException {
+    public double[] directionFrequencyPolarization(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e) throws InterruptedException {
         return iseSpread() ? directionFrequencyPolarizationSpread(n, v, r, e) : directionFrequencyPolarizationNoSpread(n, v, r, e);
     }
 
@@ -386,7 +438,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyPolarization(Vector n, Vector v, Vector r, double e, int index) throws InterruptedException {
+    public double directionFrequencyPolarization(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e, int index) throws InterruptedException {
         return iseSpread() ? directionFrequencyPolarizationSpread(n, v, r, e, index) : directionFrequencyPolarizationNoSpread(n, v, r, e, index);
     }
 
@@ -401,7 +453,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param e X-ray energy
      * @return
      */
-    public abstract double directionFrequencyFluxNoSpread(Vector n, Vector v, Vector r, double e);
+    public abstract double directionFrequencyFluxNoSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e);
 
     /**
      * A method calculating the Stocks parameters density in a given direction
@@ -414,7 +466,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param e X-ray energy
      * @return
      */
-    public abstract double[] directionFrequencyPolarizationNoSpread(Vector n, Vector v, Vector r, double e);
+    public abstract double[] directionFrequencyPolarizationNoSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e);
 
     /**
      * A method calculating a Stocks parameter density in a given direction for
@@ -428,12 +480,12 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param index polarization matrix element
      * @return
      */
-    public abstract double directionFrequencyPolarizationNoSpread(Vector n, Vector v, Vector r, double e, int index);
+    public abstract double directionFrequencyPolarizationNoSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e, int index);
 
     /**
      * A method calculating the flux density in a given direction for a given
-     * X-ray photon energy taking multiplied by the photon energy and into
-     * account the electron transversal pulse spread
+     * X-ray photon energy taking into account the electron transversal pulse
+     * spread (Cartesian integration)
      *
      * @param n viewing direction
      * @param v0 normalized electron velocity
@@ -442,92 +494,80 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyFluxSpreadIntegral(Vector n, Vector v0, Vector r, double e) throws InterruptedException {
-        BaseAbstractUnivariateIntegrator integrator = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY, RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT);
+    public double directionFrequencyFluxSpreadIntegral(SimpleMatrix n, SimpleMatrix v0, SimpleMatrix r, double e) throws InterruptedException {
+        BaseAbstractUnivariateIntegrator integrator = newIntegrator();
+        double res;
         UnivariateFunction func = new UnivariateFrequencyFluxSpreadOuter(e, v0, r, n);
-        double tmp;
         try {
-            //If interrupted, throw InterruptedException
-            if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedException("Interruption in directionFrequencyFluxSpread!");
-            }
-            tmp = integrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func, 0.0, 2 * Math.PI)
-                    - getShiftfactor() * SHIFT * 2 * Math.PI * (1 - Math.cos(INT_RANGE * eb.getSpread()));
-        } catch (TooManyEvaluationsException ex) {
+            res = integrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func,
+                    -INT_RANGE * eb.getXSpread(), INT_RANGE * eb.getXSpread());
+        } catch (MaxCountExceededException ex) {
             return 0;
         }
-        return new Double(tmp).isNaN() ? 0 : tmp;
+        return Double.isFinite(res) ? res : 0;
     }
 
     /**
      * A method calculating the flux density in a given direction for a given
      * X-ray photon energy multiplied by the photon energy, taking into account
      * electron transversal momentum spread and using the Monte-Carlo method
+     * (Sobol importance sampling)
      *
      * @param n observation direction
      * @param v0 normalized mean electron velocity
-     * @param r
+     * @param r spatial position
      * @param e X-ray energy
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyFluxSpreadMonteCarlo(final Vector n, final Vector v0, final Vector r, final double e) throws InterruptedException {
-        //An res for results
-        double res;
-        //Creating a pool of threads for calculations
+    public double directionFrequencyFluxSpreadMonteCarlo(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e) throws InterruptedException {
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        //The number of threads used to calculate Stocks parameters
-        final int itNumber = Math.round(getNpEmittance() / threadNumber);
-
-        // An atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        //Creating a latch for the threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-
-        // Splitting the job into a number of threads
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double rx, ry, tm, psum = 0;
-                Vector dv, v = new BasicVector(new double[]{0.0, 0.0, 0.0});
-                //Calculating a partial sum
-                for (int i = 0; i < itNumber; i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-                    rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
-                    ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
-                    v.set(0, rx);
-                    v.set(1, ry);
-                    v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                    dv = v.subtract(v0);
-                    tm = directionFrequencyFluxNoSpread(n, v, r, e) * eb.angleDistribution(dv.get(0), dv.get(1));
-                    psum += new Double(tm).isNaN() ? 0 : tm;
-                }
-                //Adding to the full sum
-                sum.add(psum);
-                //Counting down the latch
-                lt.countDown();
-            });
-        }
-        //Waiting for an interruption and shuting down threads if interrupted
         try {
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            DoubleAdder sum = new DoubleAdder();
+            double res;
+            final double[][] samples = getEmittanceSamples(getNpEmittance(), threadNumber);
+            final int itNumber = samples.length / threadNumber;
+            final double sigmax = eb.getXSpread() / Math.sqrt(2);
+            final double sigmay = eb.getYSpread() / Math.sqrt(2);
+            final double vx0 = v0.get(0);
+            final double vy0 = v0.get(1);
+
+            for (int m = 0; m < threadNumber; m++) {
+                final int start = m * itNumber;
+                execs.execute(() -> {
+                    double tm, psum = 0;
+                    SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    for (int i = start; i < start + itNumber; i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        double x = vx0 + sigmax * samples[i][0];
+                        double y = vy0 + sigmay * samples[i][1];
+                        v.set(0, x);
+                        v.set(1, y);
+                        v.set(2, Math.sqrt(1 - x * x - y * y));
+                        tm = directionFrequencyFluxNoSpread(n, v, r, e);
+                        psum += Double.isFinite(tm) ? tm : 0;
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
             lt.await();
-        } catch (InterruptedException ex) {
+            // Importance sampling needs no box-area factor.
+            res = sum.sum() / itNumber / threadNumber;
+            return Double.isFinite(res) ? res : 0;
+        } finally {
             execs.shutdownNow();
-            throw ex;
         }
-        //Shutting down the execution services
-        execs.shutdownNow();
-        // Outputting the final result
-        res = 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * sum.sum() / itNumber / threadNumber;
-        return new Double(res).isNaN() ? 0 : res;
     }
 
     /**
      * A method calculating the full polarization tensor density in a given
      * direction for a given X-ray photon energy multiplied by the photon
      * energy, taking into account the electron transversal pulse spread and
-     * using integration
+     * using integration (Cartesian, multithreaded)
      *
      * @param n viewing direction
      * @param v0 normalized electron velocity
@@ -536,33 +576,42 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double[] directionFrequencyPolarizationSpreadIntegral(final Vector n, final Vector v0, final Vector r, final double e) throws InterruptedException {
-        //An array for results
-        double[] array = new double[NUMBER_OF_POL_PARAM];
-        //Calculating the polarization tensor elements
-        for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            try {
-                //Calculating elements of polarization matrix
-                array[i] = directionFrequencyPolarizationSpreadIntegral(n, v0, r, e, i);
-            } catch (TooManyEvaluationsException ex) {
-                array[i] = 0;
+    public double[] directionFrequencyPolarizationSpreadIntegral(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e) throws InterruptedException {
+        final double[] array = new double[NUMBER_OF_POL_PARAM];
+        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        try {
+            CountDownLatch lt = new CountDownLatch(NUMBER_OF_POL_PARAM);
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                final int index = i;
+                execs.execute(() -> {
+                    UnivariateFunction func = new UnivariateFrequencyPolarizationSpreadOuter(e, v0, n, r, index);
+                    try {
+                        array[index] = newIntegrator().integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func,
+                                -INT_RANGE * eb.getXSpread(), INT_RANGE * eb.getXSpread());
+                    } catch (MaxCountExceededException ex) {
+                        array[index] = 0;
+                    }
+                    lt.countDown();
+                });
             }
-        }
-        //If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
-        // If a Stocks intensity is NaN then set it to zero
-        for (int i = 1; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(array[i]).isNaN() || new Double(array[0]).isNaN() || array[0] == 0) {
-                array[i] = 0;
+            lt.await();
+            // If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                if (!Double.isFinite(array[i]) || !Double.isFinite(array[0]) || array[0] <= 0) {
+                    array[i] = 0;
+                }
             }
+            return array;
+        } finally {
+            execs.shutdownNow();
         }
-        return array;
     }
 
     /**
      * A method calculating the full polarization tensor density in a given
      * direction for a given X-ray photon energy multiplied by the photon
      * energy, taking into account the electron transversal pulse and spread
-     * using Monte-Carlo method
+     * using Monte-Carlo method (Sobol importance sampling)
      *
      * @param n viewing direction
      * @param v0 normalized electron velocity
@@ -571,33 +620,61 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double[] directionFrequencyPolarizationSpreadMonteCarlo(final Vector n, final Vector v0, final Vector r, final double e) throws InterruptedException {
-        //An array for results
-        double[] array = new double[NUMBER_OF_POL_PARAM];
-        //Calculating the polarization tensor elements
-        for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            try {
-                //Calculating elements of polarization matrix
-                array[i] = directionFrequencyPolarizationSpreadMonteCarlo(n, v0, r, e, i);
-            } catch (TooManyEvaluationsException ex) {
-                array[i] = 0;
+    public double[] directionFrequencyPolarizationSpreadMonteCarlo(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e) throws InterruptedException {
+        final double[] array = new double[NUMBER_OF_POL_PARAM];
+        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        try {
+            // Deterministic, low-discrepancy Gaussian samples reused across Stokes
+            // parameters so the noise stays correlated.
+            final double[][] samples = getEmittanceSamples(getNpEmittance(), threadNumber);
+            final int itNumber = samples.length / threadNumber;
+            final double sigmax = eb.getXSpread() / Math.sqrt(2);
+            final double sigmay = eb.getYSpread() / Math.sqrt(2);
+            final double vx0 = v0.get(0);
+            final double vy0 = v0.get(1);
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                final int index = i;
+                DoubleAdder sum = new DoubleAdder();
+                CountDownLatch lt = new CountDownLatch(threadNumber);
+                for (int m = 0; m < threadNumber; m++) {
+                    final int start = m * itNumber;
+                    execs.execute(() -> {
+                        double tm, psum = 0;
+                        SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                        for (int p = start; p < start + itNumber; p++) {
+                            if (Thread.currentThread().isInterrupted()) {
+                                break;
+                            }
+                            double x = vx0 + sigmax * samples[p][0];
+                            double y = vy0 + sigmay * samples[p][1];
+                            v.set(0, x);
+                            v.set(1, y);
+                            v.set(2, Math.sqrt(1 - x * x - y * y));
+                            tm = directionFrequencyPolarizationNoSpread(n, v, r, e, index);
+                            psum += Double.isFinite(tm) ? tm : 0;
+                        }
+                        sum.add(psum);
+                        lt.countDown();
+                    });
+                }
+                lt.await();
+                array[index] = sum.sum() / itNumber / threadNumber;
             }
-        }
-        //If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
-        // If a Stocks intensity is NaN then set it to zero
-        for (int i = 1; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(array[i]).isNaN() || new Double(array[0]).isNaN() || array[0] == 0) {
-                array[i] = 0;
+            for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
+                if (!Double.isFinite(array[i]) || !Double.isFinite(array[0]) || array[0] <= 0) {
+                    array[i] = 0;
+                }
             }
+            return array;
+        } finally {
+            execs.shutdownNow();
         }
-        return array;
     }
 
     /**
-     * A multi-threaded method calculating a Stocks parameter density in a given
-     * direction for a given X-ray photon energy multiplied by the photon
-     * energy, taking into account the electron transversal pulse spread and
-     * using integration
+     * A method calculating a Stocks parameter density in a given direction for
+     * a given X-ray photon energy multiplied by the photon energy, taking into
+     * account the electron transversal pulse spread and using integration
      *
      * @param n viewing direction
      * @param v0 normalized electron velocity
@@ -607,32 +684,24 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyPolarizationSpreadIntegral(final Vector n, final Vector v0, final Vector r,
+    public double directionFrequencyPolarizationSpreadIntegral(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r,
             final double e, int index) throws InterruptedException {
-        //The function to integrate
         UnivariateFunction func = new UnivariateFrequencyPolarizationSpreadOuter(e, v0, n, r, index);
-        double res;
         try {
-            //If interrupted, throw InterruptedException
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Interruption in directionFrequencyPolarizationSpread!");
             }
-            //Creating an inegrator and integrating
-            res = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                    RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT)
-                    .integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func, 0.0, 2 * Math.PI)
-                    - getShiftfactor() * SHIFT * 2 * Math.PI * (1 - Math.cos(INT_RANGE * eb.getSpread()));
-        } catch (TooManyEvaluationsException ex) {
-            res = 0;
+            return newIntegrator().integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, func,
+                    -INT_RANGE * eb.getXSpread(), INT_RANGE * eb.getXSpread());
+        } catch (MaxCountExceededException ex) {
+            return 0;
         }
-        return new Double(res).isNaN() ? 0 : res;
     }
 
     /**
-     * A multi-threaded method calculating a Stocks parameter density in a given
-     * direction for a given X-ray photon energy multiplied by the photon
-     * energy, taking into account the electron transversal pulse spread and
-     * using Monte-Carlo method
+     * A method calculating a Stocks parameter density in a given direction for
+     * a given X-ray photon energy multiplied by the photon energy, taking into
+     * account the electron transversal pulse spread and using Monte-Carlo method
      *
      * @param n viewing direction
      * @param v0 normalized electron velocity
@@ -642,56 +711,45 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyPolarizationSpreadMonteCarlo(final Vector n, final Vector v0, final Vector r, final double e, final int index) throws InterruptedException {
-        //An res for results
+    public double directionFrequencyPolarizationSpreadMonteCarlo(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e, final int index) throws InterruptedException {
         double res;
-        //Creating a pool of threads for calculations
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        //The number of threads used to calculate Stocks parameters
-        final int itNumber = Math.round(getNpEmittance() / threadNumber);
-
-        // An atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        //Creating a latch for the threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double rx, ry, tm, psum = 0;
-                Vector dv, v = new BasicVector(new double[]{0.0, 0.0, 0.0});
-                //Calculating a partial sum
-                for (int p = 0; p < itNumber; p++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-                    rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
-                    ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
-                    v.set(0, rx);
-                    v.set(1, ry);
-                    v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                    dv = v.subtract(v0);
-                    tm = directionFrequencyPolarizationNoSpread(n, v, r, e, index) * eb.angleDistribution(dv.get(0), dv.get(1));
-                    psum += new Double(tm).isNaN() ? 0 : tm;
-                }   //Adding to the full sum
-                sum.add(psum);
-                //Counting down the latch
-                lt.countDown();
-            });
-        }
-        //Waiting for an interruption and shuting down threads if interrupted
         try {
+            final double[][] samples = getEmittanceSamples(getNpEmittance(), threadNumber);
+            final int itNumber = samples.length / threadNumber;
+            final double sigmax = eb.getXSpread() / Math.sqrt(2);
+            final double sigmay = eb.getYSpread() / Math.sqrt(2);
+            final double vx0 = v0.get(0);
+            final double vy0 = v0.get(1);
+            DoubleAdder sum = new DoubleAdder();
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            for (int m = 0; m < threadNumber; m++) {
+                final int start = m * itNumber;
+                execs.execute(() -> {
+                    double tm, psum = 0;
+                    SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    for (int p = start; p < start + itNumber; p++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        double x = vx0 + sigmax * samples[p][0];
+                        double y = vy0 + sigmay * samples[p][1];
+                        v.set(0, x);
+                        v.set(1, y);
+                        v.set(2, Math.sqrt(1 - x * x - y * y));
+                        tm = directionFrequencyPolarizationNoSpread(n, v, r, e, index);
+                        psum += Double.isFinite(tm) ? tm : 0;
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
             lt.await();
-        } catch (InterruptedException ex) {
+            res = sum.sum() / itNumber / threadNumber;
+            return Double.isFinite(res) ? res : 0;
+        } finally {
             execs.shutdownNow();
-            throw ex;
         }
-
-        //Shutting down the execution services
-        execs.shutdownNow();
-
-        //Outputting the result for the i-th2 Stocks intensity
-        res = 4 * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * sum.sum() / itNumber / threadNumber;
-        return new Double(res).isNaN() ? 0 : res;
     }
 
     /**
@@ -706,7 +764,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyVolumeFlux(Vector r, Vector n, Vector v, double e) throws InterruptedException {
+    public double directionFrequencyVolumeFlux(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         return iseSpread() ? directionFrequencyVolumeFluxSpread(r, n, v, e) : directionFrequencyVolumeFluxNoSpread(r, n, v, e);
     }
 
@@ -722,7 +780,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double[] directionFrequencyVolumePolarization(Vector r, Vector n, Vector v, double e) throws InterruptedException {
+    public double[] directionFrequencyVolumePolarization(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         return iseSpread() ? directionFrequencyVolumePolarizationSpread(r, n, v, e) : directionFrequencyVolumePolarizationNoSpread(r, n, v, e);
     }
 
@@ -739,7 +797,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyVolumePolarization(Vector r, Vector n, Vector v, double e, int index) throws InterruptedException {
+    public double directionFrequencyVolumePolarization(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         return iseSpread() ? directionFrequencyVolumePolarizationSpread(r, n, v, e, index) : directionFrequencyVolumePolarizationNoSpread(r, n, v, e, index);
     }
 
@@ -755,7 +813,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyVolumeFluxNoSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double directionFrequencyVolumeFluxNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating the Stocks parameters density in a given direction
@@ -770,7 +828,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double[] directionFrequencyVolumePolarizationNoSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double[] directionFrequencyVolumePolarizationNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating a Stocks parameter density in a given direction for
@@ -786,7 +844,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyVolumePolarizationNoSpread(Vector r, Vector n, Vector v, double e, int index) throws InterruptedException;
+    public abstract double directionFrequencyVolumePolarizationNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException;
 
     /**
      * A method calculating the flux density in a given direction for a given
@@ -800,7 +858,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyVolumeFluxSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double directionFrequencyVolumeFluxSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating the Stocks parameters density in a given direction
@@ -815,7 +873,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double[] directionFrequencyVolumePolarizationSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double[] directionFrequencyVolumePolarizationSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating a Stocks parameter density in a given direction for
@@ -830,7 +888,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyVolumePolarizationSpread(Vector r, Vector n, Vector v, double e, int index) throws InterruptedException;
+    public abstract double directionFrequencyVolumePolarizationSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException;
 
     /**
      * An auxiliary method calculating volume density of the X-ray source
@@ -838,19 +896,22 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param r spatial position
      * @return
      */
-    public double volumeFlux(Vector r) {
+    public double volumeFlux(SimpleMatrix r) {
         //If r is null then use zero coordinates
         if (r == null) {
-            r = new BasicVector(new double[]{0, 0, 0});
+            r = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
         }
         double u;
         double len = Math.sqrt(lp.getLength() * lp.getLength() + eb.getLength() * eb.getLength());
-        Vector r1 = lp.getTransformedCoordinates(r);
-        double K = Math.pow((r.get(2) - r1.get(2) - eb.getShift().get(2) + lp.getDelay()) / len, 2);
-        u = 2.0 * Math.sqrt(Math.PI) * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0))
-                * (lp.getWidth2(0.0) + eb.getyWidth2(0.0))) / len * Math.exp(-K) * eb.tSpatialDistribution(r)
-                * lp.tSpatialDistribution(r1);
-        return new Double(u).isNaN() ? 0 : u;
+        SimpleMatrix r1 = lp.getTransformedCoordinates(r);
+        double K = Math.pow((r.get(2) - r1.get(2) - eb.getShift().get(2) + lp.getDelay()) / len, 2)
+                + Math.pow(r.get(0) - eb.getShift().get(0), 2) / eb.getxWidth2(r.get(2) - eb.getShift().get(2))
+                + Math.pow(r.get(1) - eb.getShift().get(1), 2) / eb.getyWidth2(r.get(2) - eb.getShift().get(2))
+                + (Math.pow(r1.get(0), 2) + Math.pow(r1.get(1), 2)) / lp.getWidth2(r1.get(2));
+        u = 2.0 / Math.pow(Math.PI, 1.5) * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0))
+                * (lp.getWidth2(0.0) + eb.getyWidth2(0.0))) / len / lp.getWidth2(r1.get(2))
+                / eb.getxWidth(r.get(2) - eb.getShift().get(2)) / eb.getyWidth(r.get(2) - eb.getShift().get(2)) * Math.exp(-K);
+        return Double.isFinite(u) ? u : 0;
     }
 
     /**
@@ -860,7 +921,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param v normalized electron velocity
      * @return
      */
-    public abstract double directionFlux(Vector n, Vector v);
+    public abstract double directionFlux(SimpleMatrix n, SimpleMatrix v);
 
     /**
      * A method calculating X-ray energy in a given direction
@@ -869,7 +930,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param v normalized (to unity) electron velocity
      * @return
      */
-    public abstract double directionEnergy(Vector n, Vector v);
+    public abstract double directionEnergy(SimpleMatrix n, SimpleMatrix v);
 
     /**
      * A method calculating spectral brilliance in a given direction
@@ -881,7 +942,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyBrilliance(Vector r0, Vector n, Vector v, double e) throws InterruptedException {
+    public double directionFrequencyBrilliance(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         return iseSpread() ? directionFrequencyBrillianceSpread(r0, n, v, e) : directionFrequencyBrillianceNoSpread(r0, n, v, e);
     }
 
@@ -896,7 +957,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double[] directionFrequencyPolarizationBrilliance(Vector r0, Vector n, Vector v, double e) throws InterruptedException {
+    public double[] directionFrequencyPolarizationBrilliance(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         return iseSpread() ? directionFrequencyBrilliancePolarizationSpread(r0, n, v, e) : directionFrequencyBrilliancePolarizationNoSpread(r0, n, v, e);
     }
 
@@ -912,7 +973,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    public double directionFrequencyPolarizationBrilliance(Vector r0, Vector n, Vector v, double e, int index) throws InterruptedException {
+    public double directionFrequencyPolarizationBrilliance(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         return iseSpread() ? directionFrequencyBrilliancePolarizationSpread(r0, n, v, e, index) : directionFrequencyBrilliancePolarizationNoSpread(r0, n, v, e, index);
     }
 
@@ -927,7 +988,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyBrillianceNoSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double directionFrequencyBrillianceNoSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating spectral brilliance in a given direction without
@@ -941,7 +1002,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double[] directionFrequencyBrilliancePolarizationNoSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double[] directionFrequencyBrilliancePolarizationNoSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating spectral brilliance in a given direction without
@@ -956,7 +1017,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyBrilliancePolarizationNoSpread(Vector r0, Vector n, Vector v, double e, int index) throws InterruptedException;
+    public abstract double directionFrequencyBrilliancePolarizationNoSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException;
 
     /**
      * A method calculating spectral brilliance in a given direction taking into
@@ -969,7 +1030,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyBrillianceSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double directionFrequencyBrillianceSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating spectral brilliance in a given direction taking into
@@ -982,7 +1043,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double[] directionFrequencyBrilliancePolarizationSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException;
+    public abstract double[] directionFrequencyBrilliancePolarizationSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException;
 
     /**
      * A method calculating spectral brilliance in a given direction taking into
@@ -996,7 +1057,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    abstract public double directionFrequencyBrilliancePolarizationSpread(Vector r0, Vector n, Vector v, double e, int index) throws InterruptedException;
+    public abstract double directionFrequencyBrilliancePolarizationSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException;
 
     /**
      * An auxiliary function calculating the brilliance integral along the given
@@ -1009,25 +1070,21 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws InterruptedException
      */
-    protected double directionIntegralBasic(Vector r0, Vector n, UnivariateFunction func, int ordernumber) throws InterruptedException {
-        //return directionFrequencyVolumeFluxNoSpread(r0, n, v, e);
-        RombergIntegrator integrator = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT);
+    protected double directionIntegralBasic(SimpleMatrix r0, SimpleMatrix n, UnivariateFunction func, int ordernumber) throws InterruptedException {
+        BaseAbstractUnivariateIntegrator integrator = newIntegrator();
 
         //Semiwidth of the integration interval
         double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
-                / Math.sqrt(Math.pow(lp.getLength() * n.get(0), 2) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
+                / Math.sqrt(Math.pow(lp.getLength(), 2) * (Math.pow(n.get(0), 2) + Math.pow(n.get(1), 2)) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
         //Integrating over a line to calculate spectral brilliance
         try {
-            //If interrupted, throw InterruptedException
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("directionIntegralBasic!");
             }
             double u = integrator.integrate(AbstractThomsonSource.MAXIMAL_NUMBER_OF_EVALUATIONS, func,
-                    r0.fold(Vectors.mkEuclideanNormAccumulator()) - semiwidth, r0.fold(Vectors.mkEuclideanNormAccumulator()) + semiwidth)
-                    - 2 * semiwidth * SHIFT * getShiftfactor();
-            return new Double(u).isNaN() ? 0 : u;
-        } catch (TooManyEvaluationsException ex) {
+                    r0.normF() - semiwidth, r0.normF() + semiwidth);
+            return Double.isFinite(u) ? u : 0;
+        } catch (MaxCountExceededException ex) {
             return 0;
         }
     }
@@ -1041,12 +1098,11 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return
      * @throws java.lang.InterruptedException
      */
-    protected double timeIntegralBasic(Vector r, Vector n, UnivariateFunction func) throws InterruptedException {
-        RombergIntegrator integrator = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT);
+    protected double timeIntegralBasic(SimpleMatrix r, SimpleMatrix n, UnivariateFunction func) throws InterruptedException {
+        BaseAbstractUnivariateIntegrator integrator = newIntegrator();
         double tmp;
         //Transforming coordinates between laser and electron beam frames
-        Vector rph = lp.getTransformedCoordinates(r);
+        SimpleMatrix rph = lp.getTransformedCoordinates(r);
 
         //Defining the upper and lower integration limits
         double semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
@@ -1057,7 +1113,6 @@ public abstract class AbstractThomsonSource implements Cloneable {
         double zmax = semilength + shft;
         //Integrating by time
         try {
-            //If interrupted, throw InterruptedException
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("timeIntegralBasic!");
             }
@@ -1065,9 +1120,8 @@ public abstract class AbstractThomsonSource implements Cloneable {
                     * (lp.getWidth2(0.0) + eb.getyWidth2(0.0))) * integrator.integrate(AbstractThomsonSource.MAXIMAL_NUMBER_OF_EVALUATIONS, func, zmin, zmax)
                     * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
 
-            //Testing if NaN, then return zero
-            return new Double(tmp).isNaN() ? 0 : tmp;
-        } catch (TooManyEvaluationsException ex) {
+            return Double.isFinite(tmp) ? tmp : 0;
+        } catch (MaxCountExceededException ex) {
             return 0;
         }
     }
@@ -1079,11 +1133,11 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @throws java.lang.InterruptedException
      */
     public double[] getRay() throws InterruptedException {
-        Matrix T;
-        Vector n = new BasicVector(new double[]{0.0, 0.0, 1.0});
-        Vector r = new BasicVector(new double[]{0.0, 0.0, 0.0});
-        Vector n0 = new BasicVector(new double[]{0.0, 1.0, 0.0});
-        Vector As;
+        SimpleMatrix T;
+        SimpleMatrix n = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0});
+        SimpleMatrix r = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+        SimpleMatrix n0 = new SimpleMatrix(3, 1, true, new double[]{0.0, 1.0, 0.0});
+        SimpleMatrix As;
         int lcn = 0;
         double prob0;
         double prob;
@@ -1095,40 +1149,45 @@ public abstract class AbstractThomsonSource implements Cloneable {
         EMax = directionEnergy(n, n);
         factor = 32 * MULT * MULT * MULT * Math.max(eb.getxWidth(0.0), lp.getWidth(0.0)) * Math.max(eb.getyWidth(0.0), lp.getWidth(0.0)) * Math.max(eb.getLength(), lp.getLength())
                 * rayXAnglerange * rayYAnglerange * (maxEnergy - minEnergy);
-        
+
         if (ksi == null) {
-            prob0 = directionFrequencyVolumePolarizationNoSpread(r, n, new BasicVector(new double[]{0.0, 0.0, 1.0}), EMax)[0] / EMax;
+            prob0 = directionFrequencyVolumePolarizationNoSpread(r, n, new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0}), EMax)[0] / EMax;
         } else {
-            prob0 = directionFrequencyVolumeFluxNoSpread(r, n, new BasicVector(new double[]{0.0, 0.0, 1.0}), EMax) / EMax;
+            prob0 = directionFrequencyVolumeFluxNoSpread(r, n, new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0}), EMax) / EMax;
         }
         if (iseSpread()) {
             prob0 *= eb.angleDistribution(0, 0);
             factor *= 4 * MULT * MULT * eb.getXSpread() * eb.getYSpread();
         }
+        // Guard against a degenerate probability that would make the rejection
+        // sampling loop below never terminate.
+        if (!(prob0 > 0)) {
+            return ray;
+        }
         do {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException();
             }
-            ray[0] = MULT * (2 * Math.random() - 1.0) * Math.max(eb.getxWidth(0.0), lp.getWidth(0.0));
-            ray[2] = MULT * (2 * Math.random() - 1.0) * Math.max(eb.getyWidth(0.0), lp.getWidth(0.0));
-            ray[1] = MULT * (2 * Math.random() - 1.0) * Math.max(eb.getLength(), lp.getLength());
+            ray[0] = MULT * (2 * ThreadLocalRandom.current().nextDouble() - 1.0) * Math.max(eb.getxWidth(0.0), lp.getWidth(0.0));
+            ray[2] = MULT * (2 * ThreadLocalRandom.current().nextDouble() - 1.0) * Math.max(eb.getyWidth(0.0), lp.getWidth(0.0));
+            ray[1] = MULT * (2 * ThreadLocalRandom.current().nextDouble() - 1.0) * Math.max(eb.getLength(), lp.getLength());
             r.set(0, ray[0]);
             r.set(1, ray[2]);
             r.set(2, ray[1]);
-            ray[3] = rayXAnglerange * (2 * Math.random() - 1.0);
-            ray[5] = rayYAnglerange * (2 * Math.random() - 1.0);
+            ray[3] = rayXAnglerange * (2 * ThreadLocalRandom.current().nextDouble() - 1.0);
+            ray[5] = rayYAnglerange * (2 * ThreadLocalRandom.current().nextDouble() - 1.0);
             n.set(0, ray[3]);
             n.set(1, ray[5]);
             n.set(2, 1.0);
-            n = n.divide(n.fold(Vectors.mkEuclideanNormAccumulator()));
+            n = n.divide(n.normF());
             ray[3] = n.get(0);
             ray[5] = n.get(1);
             ray[4] = n.get(2);
-            ray[10] = Math.random() * (maxEnergy - minEnergy) + minEnergy;
+            ray[10] = ThreadLocalRandom.current().nextDouble() * (maxEnergy - minEnergy) + minEnergy;
             if (iseSpread()) {
-                double thetax = MULT * eb.getXSpread() * (2 * Math.random() - 1);
-                double thetay = MULT * eb.getYSpread() * (2 * Math.random() - 1);
-                Vector v = new BasicVector(new double[]{thetax, thetay, Math.sqrt(1 - thetax * thetax - thetay * thetay)});
+                double thetax = MULT * eb.getXSpread() * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                double thetay = MULT * eb.getYSpread() * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{thetax, thetay, Math.sqrt(1 - thetax * thetax - thetay * thetay)});
                 if (ksi == null) {
                     polParam = directionFrequencyVolumePolarizationNoSpread(r, n, v, ray[10]);
                 } else {
@@ -1137,30 +1196,30 @@ public abstract class AbstractThomsonSource implements Cloneable {
                 prob = polParam[0] * eb.angleDistribution(thetax, thetay) / ray[10];
             } else {
                 if (ksi == null) {
-                    polParam = directionFrequencyVolumePolarizationNoSpread(r, n, new BasicVector(new double[]{0.0, 0.0, 1.0}), ray[10]);
+                    polParam = directionFrequencyVolumePolarizationNoSpread(r, n, new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0}), ray[10]);
                 } else {
-                    polParam = new double[]{directionFrequencyVolumeFluxNoSpread(r, n, new BasicVector(new double[]{0.0, 0.0, 1.0}), ray[10]), ksi[0], ksi[1], ksi[2]};
+                    polParam = new double[]{directionFrequencyVolumeFluxNoSpread(r, n, new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0}), ray[10]), ksi[0], ksi[1], ksi[2]};
                 }
                 prob = polParam[0] / ray[10];
             }
-            if (!new Double(prob).isNaN()) {
+            if (Double.isFinite(prob)) {
                 sum += prob;
             }
             //Incrementing the local itteration counter
             lcn++;
-        } while (prob / prob0 < Math.random() || (new Double(prob)).isNaN());
+        } while (prob / prob0 < ThreadLocalRandom.current().nextDouble() || !Double.isFinite(prob));
         // Calculating the rotated polarization vector and getting the full polarizaation state
         //n is defined here with y in longitudinal direction
-        n = new BasicVector(new double[]{ray[3], ray[4], ray[5]});
+        n = new SimpleMatrix(3, 1, true, new double[]{ray[3], ray[4], ray[5]});
         T = get3DTransform(n, n0);
         //Checking if polarization is pre-specified
         pol = (ksi != null) ? getPolarization(ksi) : getPolarization(new double[]{polParam[1] / polParam[0], polParam[2] / polParam[0], polParam[3] / polParam[0]});
         //Rotating the ray electrical vectors
-        As = T.multiply(new BasicVector(new double[]{1.0, 0.0, 0.0})).multiply(pol[0]);
+        As = T.mult(new SimpleMatrix(3, 1, true, new double[]{1.0, 0.0, 0.0})).scale(pol[0]);
         ray[6] = As.get(0);
         ray[7] = As.get(1);
         ray[8] = As.get(2);
-        As = T.multiply(new BasicVector(new double[]{0.0, 0.0, 1.0})).multiply(pol[1]);
+        As = T.mult(new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0})).scale(pol[1]);
         ray[15] = As.get(0);
         ray[16] = As.get(1);
         ray[17] = As.get(2);
@@ -1177,57 +1236,55 @@ public abstract class AbstractThomsonSource implements Cloneable {
     /**
      * Writing a specific number of rays into a file
      *
-     * @param shadowFile The handle of the Shadow binary ray file
+     * @param rayFile the handle of the Shadow ray file
      * @param numberOfRays The number of rays to generate
      * @param con Consumer to update the progress bar
      * @return
      * @throws java.lang.InterruptedException
      */
-    public boolean writeRays(ShadowFiles shadowFile, int numberOfRays, Consumer<Integer> con) throws InterruptedException {
-        // Creating a pool of threads, a lock, an atomic interger and a latch
+    public boolean writeRays(RayFile rayFile, int numberOfRays, Consumer<Integer> con) throws InterruptedException {
         ExecutorService excs = Executors.newFixedThreadPool(getThreadNumber());
-        CountDownLatch lt = new CountDownLatch(getThreadNumber());
-        int rayNumber = getThreadNumber() * (numberOfRays / getThreadNumber());
-        //Creating the number of tasks equal to the number of threads
-        for (int th = 0; th < getThreadNumber(); th++) {
-            if (Thread.currentThread().isInterrupted()) {
-                excs.shutdownNow();
-                throw new InterruptedException("writeRays method interrupted!");
-            }
-            //Creating multiple threads to accelerate calculations
-            excs.execute(() -> {
-                for (int i = 0; i < rayNumber / getThreadNumber(); i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-                    try {
-                        //Getting a ray
-                        double[] ray = getRay();
-                        //Units conversions
-                        ray[0] *= 1e2;
-                        ray[1] *= 1e2;
-                        ray[2] *= 1e2;
-                        ray[10] *= 1e-2 / GaussianLaserPulse.HC;
-                        ray[11] = i;
-                        shadowFile.write(ray);
-                        //Updating the progress bar
-                        con.accept((int) 100 * (rayCounter.incrementAndGet() + 1) / rayNumber);
-                    } catch (IOException | InterruptedException ex) {
-                        break;
-                    }
-                }
-                lt.countDown();
-            });
-        }
-        //If interrupted shutdown threads and rethrow the exception
         try {
-            lt.await();
-        } catch (InterruptedException ex) {
+            CountDownLatch lt = new CountDownLatch(getThreadNumber());
+            int rayNumber = getThreadNumber() * (numberOfRays / getThreadNumber());
+            AtomicInteger raycounter = new AtomicInteger();
+            for (int th = 0; th < getThreadNumber(); th++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    excs.shutdownNow();
+                    throw new InterruptedException("writeRays method interrupted!");
+                }
+                excs.execute(() -> {
+                    for (int i = 0; i < rayNumber / getThreadNumber(); i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        try {
+                            double[] ray = getRay();
+                            ray[0] *= 1e2;
+                            ray[1] *= 1e2;
+                            ray[2] *= 1e2;
+                            ray[10] *= 1e-2 / GaussianLaserPulse.HC;
+                            ray[11] = raycounter.getAndIncrement();
+                            rayFile.write(ray);
+                            con.accept((int) 100 * (raycounter.get() + 1) / rayNumber);
+                        } catch (IOException | InterruptedException ex) {
+                            break;
+                        }
+                    }
+                    lt.countDown();
+                });
+            }
+            try {
+                lt.await();
+            } catch (InterruptedException ex) {
+                excs.shutdownNow();
+                throw ex;
+            }
+            rayFile.commit();
+            return true;
+        } finally {
             excs.shutdownNow();
-            throw ex;
         }
-        excs.shutdownNow();
-        return true;
     }
 
     /**
@@ -1252,14 +1309,15 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param n0 vector 2
      * @return transformation matrix
      */
-    protected Matrix get3DTransform(Vector n, Vector n0) {
-        Matrix D;
-        Matrix A;
-        Matrix I = Matrix.identity(3);
-        double innerProduct = n.innerProduct(n0);
-        D = n.outerProduct(n0).add(n0.outerProduct(n)).multiply(innerProduct).subtract(n.outerProduct(n).add(n0.outerProduct(n0))).divide(innerProduct + 1.0);
-        A = n.outerProduct(n0).subtract(n0.outerProduct(n)).add(I.multiply(innerProduct));
-        return I.multiply(1 - innerProduct).add(D).add(A);
+    protected SimpleMatrix get3DTransform(SimpleMatrix n, SimpleMatrix n0) {
+        SimpleMatrix D;
+        SimpleMatrix A;
+        SimpleMatrix I = SimpleMatrix.identity(3);
+        double innerProduct = n.dot(n0);
+        D = n.mult(n0.transpose()).plus(n0.mult(n.transpose())).scale(innerProduct)
+                .minus(n.mult(n.transpose()).plus(n0.mult(n0.transpose()))).divide(innerProduct * innerProduct - 1.0);
+        A = n.mult(n0.transpose()).minus(n0.mult(n.transpose())).plus(I.scale(innerProduct));
+        return I.minus(D).scale(1 - innerProduct).plus(A);
     }
 
     /**
@@ -1269,9 +1327,9 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param n direction vector
      * @return transformation matrix
      */
-    protected Matrix get2DTransform(Vector v, Vector n) {
-        Matrix I = Matrix.identity(2);
-        double cs, sn, vn = v.innerProduct(n);
+    protected SimpleMatrix get2DTransform(SimpleMatrix v, SimpleMatrix n) {
+        SimpleMatrix I = SimpleMatrix.identity(2);
+        double cs, sn, vn = v.dot(n);
         double norm = Math.sqrt((1 - vn * vn) * (1 - n.get(0) * n.get(0)));
         if (norm != 0) {
             cs = (v.get(0) - n.get(0) * vn) / norm;
@@ -1281,7 +1339,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
             sn = 0;
         }
 
-        I = I.multiply(cs);
+        I = I.scale(cs);
         I.set(0, 1, sn);
         I.set(1, 0, -sn);
         return I;
@@ -1357,8 +1415,8 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @return the approximate geometricFactor
      */
     public double getApproxGeometricFactor() {
-        double cs2 = (1 + lp.getDirection().innerProduct(new BasicVector(new double[]{0, 0, 1}))) / 2;
-        double sn2 = (1 - lp.getDirection().innerProduct(new BasicVector(new double[]{0, 0, 1}))) / 2;
+        double cs2 = (1 + lp.getDirection().dot(new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}))) / 2;
+        double sn2 = (1 - lp.getDirection().dot(new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}))) / 2;
         double w2 = lp.getWidth2(0) + eb.getWidth2(0);
         double l2 = lp.getLength() * lp.getLength() + eb.getLength() * eb.getLength();
         return Math.sqrt(w2 / (l2 * sn2 + w2 * cs2) / cs2);
@@ -1447,8 +1505,8 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     protected double[] getPolarization(double[] ksiVector) {
         double[] pol = new double[4];
-        Complex phase1 = Complex.I.multiply(Math.random() * 2 * Math.PI).exp();
-        Complex phase2 = Complex.I.multiply(Math.random() * 2 * Math.PI).exp();
+        Complex phase1 = Complex.I.multiply(ThreadLocalRandom.current().nextDouble() * 2 * Math.PI).exp();
+        Complex phase2 = Complex.I.multiply(ThreadLocalRandom.current().nextDouble() * 2 * Math.PI).exp();
         double p = Math.sqrt(ksiVector[0] * ksiVector[0] + ksiVector[1] * ksiVector[1] + ksiVector[2] * ksiVector[2]);
         //If p > 1 reducing it yo 1
         p = p > 1 ? 1 : p;
@@ -1456,8 +1514,8 @@ public abstract class AbstractThomsonSource implements Cloneable {
         if (ksiVector[0] == -p) {
             pol[0] = Math.sqrt((1 - ksiVector[0]) / 2);
             pol[1] = Math.sqrt((1 + ksiVector[0]) / 2);
-            pol[2] = Math.random() * 2 * Math.PI;
-            pol[3] = Math.random() * 2 * Math.PI;
+            pol[2] = ThreadLocalRandom.current().nextDouble() * 2 * Math.PI;
+            pol[3] = ThreadLocalRandom.current().nextDouble() * 2 * Math.PI;
         } else {
             //General case
             double k1 = Math.sqrt(1 - p);
@@ -1481,7 +1539,6 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @throws java.io.IOException
      */
     public void savePropperties(File file) throws IOException {
-        //Creating Properties object to store program parameters
         Properties prop = new Properties();
         try (FileWriter fw = new FileWriter(file, false)) {
             prop.setProperty(paramNames[0], Double.toString(eb.getGamma() * AbstractElectronBunch.mc2));
@@ -1501,9 +1558,9 @@ public abstract class AbstractThomsonSource implements Cloneable {
             prop.setProperty(paramNames[14], Double.toString(eb.getShift().get(0) * 1e3));
             prop.setProperty(paramNames[15], Double.toString(eb.getShift().get(1) * 1e3));
             prop.setProperty(paramNames[16], Double.toString(eb.getShift().get(2) * 1e3));
-            prop.setProperty(paramNames[17], Double.toString(lp.getDirection().get(0)));
-            prop.setProperty(paramNames[18], Double.toString(lp.getDirection().get(1)));
-            prop.setProperty(paramNames[19], Double.toString(lp.getDirection().get(2)));
+            double sn = lp.getDirection().get(1);
+            double cs = lp.getDirection().get(2);
+            prop.setProperty(paramNames[17], Double.toString(Math.atan2(sn, cs) * 1e3));
             prop.store(fw, "Thomson source parameters");
         } catch (IOException e) {
             throw e;
@@ -1526,31 +1583,27 @@ public abstract class AbstractThomsonSource implements Cloneable {
             throw e;
         }
         try {
-            eb.setGamma(Float.parseFloat(prop.getProperty(paramNames[0], "0")) / AbstractElectronBunch.mc2);
-            eb.setNumber(Float.parseFloat(prop.getProperty(paramNames[1], "0")) / GaussianElectronBunch.E * 1e-9);
-            eb.setDelgamma(Float.parseFloat(prop.getProperty(paramNames[2], "0")) / 200);
-            eb.setLength(Float.parseFloat(prop.getProperty(paramNames[3], "0")) / 2 * 3e-4);
-            eb.setEpsx(Float.parseFloat(prop.getProperty(paramNames[4], "0")) / 1e6);
-            eb.setEpsy(Float.parseFloat(prop.getProperty(paramNames[5], "0")) / 1e6);
-            eb.setBetax(Float.parseFloat(prop.getProperty(paramNames[6], "0")) * 1e-3);
-            eb.setBetay(Float.parseFloat(prop.getProperty(paramNames[7], "0")) * 1e-3);
-            lp.setPhotonEnergy(Float.parseFloat(prop.getProperty(paramNames[8], "0")) * GaussianElectronBunch.E);
-            lp.setPulseEnergy(Float.parseFloat(prop.getProperty(paramNames[9], "0")) * 1e-3);
-            lp.setLength(Float.parseFloat(prop.getProperty(paramNames[10], "0")) / 2 * 3e-4);
-            lp.setRlength(Float.parseFloat(prop.getProperty(paramNames[11], "0")) * 1e-3);
-            lp.setFq(Float.parseFloat(prop.getProperty(paramNames[12], "0")));
-            lp.setDelay(Float.parseFloat(prop.getProperty(paramNames[13], "0")) * 3e-4);
-            Vector sht = new BasicVector(new double[3]);
-            sht.set(0, Float.parseFloat(prop.getProperty(paramNames[14], "0")) * 1e-3);
-            sht.set(1, Float.parseFloat(prop.getProperty(paramNames[15], "0")) * 1e-3);
-            sht.set(2, Float.parseFloat(prop.getProperty(paramNames[16], "0")) * 1e-3);
+            eb.setGamma(Double.parseDouble(prop.getProperty(paramNames[0], "0")) / AbstractElectronBunch.mc2);
+            eb.setNumber(Double.parseDouble(prop.getProperty(paramNames[1], "0")) / GaussianElectronBunch.E * 1e-9);
+            eb.setDelgamma(Double.parseDouble(prop.getProperty(paramNames[2], "0")) / 200);
+            eb.setLength(Double.parseDouble(prop.getProperty(paramNames[3], "0")) / 2 * 3e-4);
+            eb.setEpsx(Double.parseDouble(prop.getProperty(paramNames[4], "0")) / 1e6);
+            eb.setEpsy(Double.parseDouble(prop.getProperty(paramNames[5], "0")) / 1e6);
+            eb.setBetax(Double.parseDouble(prop.getProperty(paramNames[6], "0")) * 1e-3);
+            eb.setBetay(Double.parseDouble(prop.getProperty(paramNames[7], "0")) * 1e-3);
+            lp.setPhotonEnergy(Double.parseDouble(prop.getProperty(paramNames[8], "0")) * GaussianElectronBunch.E);
+            lp.setPulseEnergy(Double.parseDouble(prop.getProperty(paramNames[9], "0")) * 1e-3);
+            lp.setLength(Double.parseDouble(prop.getProperty(paramNames[10], "0")) / 2 * 3e-4);
+            lp.setRlength(Double.parseDouble(prop.getProperty(paramNames[11], "0")) * 1e-3);
+            lp.setFq(Double.parseDouble(prop.getProperty(paramNames[12], "0")));
+            lp.setDelay(Double.parseDouble(prop.getProperty(paramNames[13], "0")) * 3e-4);
+            SimpleMatrix sht = new SimpleMatrix(3, 1, true, new double[3]);
+            sht.set(0, Double.parseDouble(prop.getProperty(paramNames[14], "0")) * 1e-3);
+            sht.set(1, Double.parseDouble(prop.getProperty(paramNames[15], "0")) * 1e-3);
+            sht.set(2, Double.parseDouble(prop.getProperty(paramNames[16], "0")) * 1e-3);
             eb.setShift(sht);
-            Vector dir = new BasicVector(new double[3]);
-            dir.set(0, Float.parseFloat(prop.getProperty(paramNames[17], "0")) * 1e-3);
-            dir.set(1, Float.parseFloat(prop.getProperty(paramNames[18], "0")) * 1e-3);
-            dir.set(2, Float.parseFloat(prop.getProperty(paramNames[19], "0")) * 1e-3);
-            dir.set(1, Math.sin(Float.parseFloat(prop.getProperty(paramNames[20], "0")) * 1e-3));
-            dir.set(2, Math.cos(Float.parseFloat(prop.getProperty(paramNames[20], "0")) * 1e-3));
+            double angle = Double.parseDouble(prop.getProperty(paramNames[17], "0")) * 1e-3;
+            SimpleMatrix dir = new SimpleMatrix(3, 1, true, new double[]{0, Math.sin(angle), Math.cos(angle)});
             lp.setDirection(dir);
         } catch (NumberFormatException e) {
             throw e;
@@ -1592,27 +1645,9 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @param b
      * @return
      */
-    protected Vector crossProduct3D(Vector a, Vector b) {
-        return new BasicVector(new double[]{a.get(1) * b.get(2) - a.get(2) * b.get(1),
+    protected SimpleMatrix crossProduct3D(SimpleMatrix a, SimpleMatrix b) {
+        return new SimpleMatrix(3, 1, true, new double[]{a.get(1) * b.get(2) - a.get(2) * b.get(1),
             a.get(2) * b.get(0) - a.get(0) * b.get(2), a.get(0) * b.get(1) - a.get(1) * b.get(0)});
-    }
-
-    /**
-     * Getting a numerical factor to improve integral convergence
-     *
-     * @return the factor
-     */
-    public double getShiftfactor() {
-        return shiftfactor;
-    }
-
-    /**
-     * Setting a numerical factor to improve integral convergence
-     *
-     * @param shift the factor to set
-     */
-    public void setShiftfactor(double shift) {
-        this.shiftfactor = shift;
     }
 
     /**
@@ -1652,51 +1687,53 @@ public abstract class AbstractThomsonSource implements Cloneable {
     }
 
     /**
-     * An auxiliary class for Romberg integrator for flux calculations
+     * An auxiliary class for adaptive Gauss-Legendre integrator for flux
+     * calculations (Cartesian: outer integral over x, inner over y)
      */
     private class UnivariateFrequencyFluxSpreadOuter implements UnivariateFunction {
 
         private final double e;
-        private final Vector n, r, v0;
+        private final SimpleMatrix n, r, v0;
         private final BaseAbstractUnivariateIntegrator inergrator;
 
-        public UnivariateFrequencyFluxSpreadOuter(double e, Vector v0, Vector r, Vector n) {
+        public UnivariateFrequencyFluxSpreadOuter(double e, SimpleMatrix v0, SimpleMatrix r, SimpleMatrix n) {
             this.e = e;
             this.v0 = v0;
             this.n = n;
             this.r = r;
-            this.inergrator = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                    RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT);
+            this.inergrator = newIntegrator();
         }
 
         @Override
-        public double value(double phi) {
+        public double value(double x) {
             double tmp;
             if (Thread.currentThread().isInterrupted()) {
                 Thread.currentThread().interrupt();
                 return 0;
             }
             try {
-                tmp = inergrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, new UnivariateFrequencyFluxSpreadInner(phi, e, v0, r, n),
-                        0.0, INT_RANGE * eb.getSpread());
-            } catch (TooManyEvaluationsException ex) {
+                tmp = inergrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS, new UnivariateFrequencyFluxSpreadInner(x, e, v0, r, n),
+                        -INT_RANGE * eb.getYSpread(), INT_RANGE * eb.getYSpread())
+                        * eb.angleXDistribution(x - v0.get(0));
+            } catch (MaxCountExceededException ex) {
                 return 0;
             }
-            return new Double(tmp).isNaN() ? 0 : tmp;
+            return Double.isFinite(tmp) ? tmp : 0;
         }
     }
 
     /**
-     * An auxiliary class for Romberg integrator for flux calculations
+     * An auxiliary class for adaptive Gauss-Legendre integrator for flux
+     * calculations
      */
     private class UnivariateFrequencyFluxSpreadInner implements UnivariateFunction {
 
-        private final double snphi, csphi, e;
-        private final Vector n, r, v0;
+        private final double x, e;
+        private final SimpleMatrix n, r, v0;
+        private final SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
 
-        public UnivariateFrequencyFluxSpreadInner(double phi, double e, Vector v0, Vector r, Vector n) {
-            this.snphi = Math.sin(phi);
-            this.csphi = Math.cos(phi);
+        public UnivariateFrequencyFluxSpreadInner(double x, double e, SimpleMatrix v0, SimpleMatrix r, SimpleMatrix n) {
+            this.x = x;
             this.e = e;
             this.n = n;
             this.r = r;
@@ -1704,73 +1741,71 @@ public abstract class AbstractThomsonSource implements Cloneable {
         }
 
         @Override
-        public double value(double theta) {
+        public double value(double y) {
             if (Thread.currentThread().isInterrupted()) {
                 Thread.currentThread().interrupt();
                 return 0;
             }
-            double u, sn = Math.sin(theta);
-            Vector v = new BasicVector(new double[]{sn * csphi, sn * snphi, Math.cos(theta)});
-            Vector dv = v.subtract(v0);
-            u = sn * directionFrequencyFluxNoSpread(n, v, r, e) * eb.angleDistribution(dv.get(0), dv.get(1))
-                    + getShiftfactor() * SHIFT;
-            return new Double(u).isNaN() ? 0 : u;
+            double u;
+            v.set(0, x);
+            v.set(1, y);
+            v.set(2, Math.sqrt(1 - x * x - y * y));
+            u = directionFrequencyFluxNoSpread(n, v, r, e) * eb.angleYDistribution(y - v0.get(1));
+            return Double.isFinite(u) ? u : 0;
         }
     }
 
     /**
-     * An auxiliary class for Romberg integrator for polarization calculations
+     * An auxiliary class for adaptive Gauss-Legendre integrator for
+     * polarization calculations
      */
     private class UnivariateFrequencyPolarizationSpreadOuter implements UnivariateFunction {
 
         private final double e;
-        private final Vector n, v0, r;
+        private final SimpleMatrix n, v0, r;
         private final int index;
         private final BaseAbstractUnivariateIntegrator inergrator;
 
-        public UnivariateFrequencyPolarizationSpreadOuter(double e, Vector v0, Vector n, Vector r, int index) {
+        public UnivariateFrequencyPolarizationSpreadOuter(double e, SimpleMatrix v0, SimpleMatrix n, SimpleMatrix r, int index) {
             this.e = e;
             this.v0 = v0;
             this.n = n;
             this.r = r;
             this.index = index;
-            this.inergrator = new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                    RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT, RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT);
+            this.inergrator = newIntegrator();
         }
 
         @Override
-        public double value(double phi) {
+        public double value(double x) {
             if (Thread.currentThread().isInterrupted()) {
                 Thread.currentThread().interrupt();
                 return 0;
             }
             double tmp;
-            if (Thread.currentThread().isInterrupted()) {
-                Thread.currentThread().interrupt();
-                return 0;
-            }
             try {
                 tmp = inergrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
-                        new UnivariateFrequencyPolarizationSpreadInner(phi, e, v0, n, r, index), 0, INT_RANGE * eb.getSpread());
-            } catch (TooManyEvaluationsException ex) {
+                        new UnivariateFrequencyPolarizationSpreadInner(x, e, v0, n, r, index), -INT_RANGE * eb.getYSpread(), INT_RANGE * eb.getYSpread())
+                        * eb.angleXDistribution(x - v0.get(0));
+            } catch (MaxCountExceededException ex) {
                 return 0;
             }
-            return new Double(tmp).isNaN() ? 0 : tmp;
+            return Double.isFinite(tmp) ? tmp : 0;
         }
     }
 
     /**
-     * An auxiliary class for Romberg integrator for polarization calculations
+     * An auxiliary class for adaptive Gauss-Legendre integrator for
+     * polarization calculations
      */
     private class UnivariateFrequencyPolarizationSpreadInner implements UnivariateFunction {
 
-        private final double snphi, csphi, e;
+        private final double x, e;
         private final int index;
-        private final Vector n, v0, r;
+        private final SimpleMatrix n, v0, r;
+        private final SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
 
-        public UnivariateFrequencyPolarizationSpreadInner(double phi, double e, Vector v0, Vector n, Vector r, int index) {
-            this.snphi = Math.sin(phi);
-            this.csphi = Math.cos(phi);
+        public UnivariateFrequencyPolarizationSpreadInner(double x, double e, SimpleMatrix v0, SimpleMatrix n, SimpleMatrix r, int index) {
+            this.x = x;
             this.e = e;
             this.n = n;
             this.r = r;
@@ -1779,17 +1814,17 @@ public abstract class AbstractThomsonSource implements Cloneable {
         }
 
         @Override
-        public double value(double theta) {
+        public double value(double y) {
             if (Thread.currentThread().isInterrupted()) {
                 Thread.currentThread().interrupt();
                 return 0;
             }
-            double u, sn = Math.sin(theta);
-            Vector v = new BasicVector(new double[]{sn * csphi, sn * snphi, Math.cos(theta)});
-            Vector dv = v.subtract(v0);
-            u = sn * directionFrequencyPolarizationNoSpread(n, v, r, e, index) * eb.angleDistribution(dv.get(0), dv.get(1))
-                    + getShiftfactor() * SHIFT;
-            return new Double(u).isNaN() ? 0 : u;
+            double u;
+            v.set(0, x);
+            v.set(1, y);
+            v.set(2, Math.sqrt(1 - x * x - y * y));
+            u = directionFrequencyPolarizationNoSpread(n, v, r, e, index) * eb.angleYDistribution(y - v0.get(1));
+            return Double.isFinite(u) ? u : 0;
         }
     }
 
@@ -1798,10 +1833,10 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     protected class UnivariateVolumeFlux implements UnivariateFunction {
 
-        Vector r0;
-        Vector n0;
+        SimpleMatrix r0;
+        SimpleMatrix n0;
 
-        public UnivariateVolumeFlux(Vector r0, Vector n0) {
+        public UnivariateVolumeFlux(SimpleMatrix r0, SimpleMatrix n0) {
             this.r0 = r0;
             this.n0 = n0;
         }
@@ -1815,7 +1850,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
             if (n0.get(0) + n0.get(1) + n0.get(2) == 0) {
                 throw new LocalException(x);
             }
-            return volumeFlux(r0.add(n0.multiply(x)));
+            return volumeFlux(r0.plus(n0.scale(x)));
         }
     }
 
