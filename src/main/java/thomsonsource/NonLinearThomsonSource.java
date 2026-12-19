@@ -22,24 +22,21 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.DoubleAdder;
 import java.util.function.Function;
 import laserpulse.AbstractLaserPulse;
 import org.apache.commons.math3.analysis.UnivariateFunction;
-import org.apache.commons.math3.analysis.integration.RombergIntegrator;
-import org.la4j.Vector;
-import org.apache.commons.math3.exception.TooManyEvaluationsException;
-import org.la4j.Matrix;
-import org.la4j.Vectors;
-import org.la4j.vector.dense.BasicVector;
+import org.apache.commons.math3.analysis.integration.BaseAbstractUnivariateIntegrator;
+import org.apache.commons.math3.exception.MaxCountExceededException;
+import org.ejml.simple.SimpleMatrix;
 import static thomsonsource.AbstractThomsonSource.INT_RANGE;
 import static thomsonsource.AbstractThomsonSource.MAXIMAL_NUMBER_OF_EVALUATIONS;
-import static thomsonsource.AbstractThomsonSource.SHIFT;
 
 /**
  * The main class containing all physics of LEXG in non-linear case with Compton effect
  *
- * @version 1.7
+ * @version 1.8
  * @author Ruslan Feshchenko
  */
 public final class NonLinearThomsonSource extends AbstractThomsonSource {
@@ -78,7 +75,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyFluxNoSpread(Vector n, Vector v, Vector r, double e) {
+    public double directionFrequencyFluxNoSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e) {
         //If vector r is null then use average intensity
         double intensity = (r == null) ? lp.getAverageIntensity() : lp.getIntensity(r);
 
@@ -93,14 +90,14 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double[] directionFrequencyPolarizationNoSpread(Vector n, Vector v, Vector r, double e) {
+    public double[] directionFrequencyPolarizationNoSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e) {
         //If vector r is null then use average intensity
         double intensity = (r == null) ? lp.getAverageIntensity() : lp.getIntensity(r);
 
         //Calculating factor gamma
         double gamma = calculateGamma(n, v, e, intensity);
         double factor = eb.gammaDistribution(gamma) / calculateGammaDerivative(n, v, e, intensity);
-        if (new Double(gamma).isNaN() || gamma == 0) {
+        if (Double.isNaN(gamma) || gamma == 0) {
             //Returning zero if gamma is zero
             return new double[]{1, 0, 0, 0};
         } else {
@@ -110,13 +107,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyPolarizationNoSpread(Vector n, Vector v, Vector r, double e, int index) {
+    public double directionFrequencyPolarizationNoSpread(SimpleMatrix n, SimpleMatrix v, SimpleMatrix r, double e, int index) {
         double intensity, gamma;
         //If vector r is null then use average intensity
         intensity = (r == null) ? lp.getAverageIntensity() : lp.getIntensity(r);
         //Calculating factor gamma
         gamma = calculateGamma(n, v, e, intensity);
-        if (new Double(gamma).isNaN() || gamma <= 0) {
+        if (Double.isNaN(gamma) || gamma <= 0) {
             //Returning zero if gamma is zero or NaN
             return 0;
         } else {
@@ -126,12 +123,12 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFlux(Vector n, Vector v) {
+    public double directionFlux(SimpleMatrix n, SimpleMatrix v) {
         return directionFluxBasic(n, v, directionEnergy(n, v), eb.getGamma(), lp.getAverageIntensity());
     }
 
     @Override
-    public double directionEnergy(Vector n, Vector v) {
+    public double directionEnergy(SimpleMatrix n, SimpleMatrix v) {
         return directionEnergyBasic(n, v, eb.getGamma(), lp.getAverageIntensity());
     }
 
@@ -159,11 +156,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param inten
      * @return
      */
-    private double directionEnergyBasic(Vector n, Vector v, double gamma, double inten) {
+    private double directionEnergyBasic(SimpleMatrix n, SimpleMatrix v, double gamma, double inten) {
         double mv, csphi, M, pr;
         mv = Math.sqrt(1.0 - 1.0 / gamma / gamma);
-        pr = n.innerProduct(v);
-        csphi = v.innerProduct(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
+        pr = n.dot(v);
+        csphi = v.dot(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
         M = inten / sIntensity * (1 + pr) * (1 - mv) / 4;
         return ordernumber * (1 + csphi * mv) * lp.getPhotonEnergy() / (1 - pr * mv + M + lp.getPhotonEnergy() / (AbstractElectronBunch.mc2 * AbstractElectronBunch.E * 1e6) / eb.getGamma() * (1 + pr));
     }
@@ -178,7 +175,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param inten
      * @return
      */
-    private double directionFluxBasic(Vector n, Vector v, double e, double gamma, double inten) {
+    private double directionFluxBasic(SimpleMatrix n, SimpleMatrix v, double e, double gamma, double inten) {
         //If gamma is less than unity (negative expression under the root) then return zero
         if (gamma < 1) {
             return 0;
@@ -187,11 +184,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         double mv, M, pr, gamma2, intratio, coef1, coef2, coef3, result;
         double[] K1 = lp.getKA1();
         double[] K2 = lp.getKA2();
-        Vector[] A1 = lp.getA1();
-        Vector[] A2 = lp.getA2();
+        SimpleMatrix[] A1 = lp.getA1();
+        SimpleMatrix[] A2 = lp.getA2();
         gamma2 = gamma * gamma;
         mv = Math.sqrt(1.0 - 1.0 / gamma2); //Dimesionaless speed
-        pr = n.innerProduct(v);
+        pr = n.dot(v);
         intratio = inten / sIntensity;
         //Parameter of non-linearity
         M = intratio * (1 + pr) / 4 * (1 - mv);
@@ -204,17 +201,19 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                 / Math.pow((1 - pr * mv) * (1 + M), 2) / gamma2;
         //Checking if the radiation is fully polarized and then just calculating intensity
         if (K1[0] == 0 && K2[0] == 0) {
-            result = coef3 * directionFluxBasicAuxiliary(coef1, coef2, intratio, n, new Vector[]{A1[1], A2[1]});
+            result = coef3 * directionFluxBasicAuxiliary(coef1, coef2, intratio, n, new SimpleMatrix[]{A1[1], A2[1]});
         } else if (K1[1] == 0 && K2[1] == 0) {
-            result = coef3 * directionFluxBasicAuxiliary(coef1, coef2, intratio, n, new Vector[]{A1[0], A2[0]});
+            result = coef3 * directionFluxBasicAuxiliary(coef1, coef2, intratio, n, new SimpleMatrix[]{A1[0], A2[0]});
         } else {
             //If not fully polarized then averaging over all possible surpepositions of two independant polarizations
-            result = coef3 * (new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                    RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT,
-                    RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT)).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
-                    new UnivariatePolarizationIntegration(coef1, coef2, intratio, n), -Math.PI, Math.PI) / 2 / Math.PI;
+            try {
+                result = coef3 * newIntegrator().integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                        new UnivariatePolarizationIntegration(coef1, coef2, intratio, n), -Math.PI, Math.PI) / 2 / Math.PI;
+            } catch (MaxCountExceededException ex) {
+                result = 0;
+            }
         }
-        return new Double(result).isNaN() ? 0 : result;
+        return Double.isFinite(result) ? result : 0;
     }
 
     /**
@@ -227,7 +226,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param inten
      * @return
      */
-    private double[] directionPolarizationBasic(Vector n, Vector v, double xenergy, double gamma, double inten) {
+    private double[] directionPolarizationBasic(SimpleMatrix n, SimpleMatrix v, double xenergy, double gamma, double inten) {
         //If gamma is less than unity (negative expression under the root) then return zero
         if (gamma < 1) {
             return new double[]{0, 0, 0, 0};
@@ -237,11 +236,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         double[] result = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
         double[] K1 = lp.getKA1();
         double[] K2 = lp.getKA2();
-        Vector[] A1 = lp.getA1();
-        Vector[] A2 = lp.getA2();
+        SimpleMatrix[] A1 = lp.getA1();
+        SimpleMatrix[] A2 = lp.getA2();
         gamma2 = gamma * gamma;
         mv = Math.sqrt(1.0 - 1.0 / gamma2);//Dimesionaless speed
-        pr = n.innerProduct(v);
+        pr = n.dot(v);
         intratio = inten / sIntensity;
         //Parameter of non-linearity
         M = intratio * (1 + pr) / 4 * (1 - mv);
@@ -254,17 +253,19 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                 / Math.pow((1 - pr * mv) * (1 + M), 2) / gamma2;
         //Checking if the radiation is fully poolarized and then just calculating intensity
         if (K1[0] == 0 && K2[0] == 0) {
-            result = directionPolarizationBasicAuxiliary(coef1, coef2, intratio, n, new Vector[]{A1[1], A2[1]}, gamma, v);
+            result = directionPolarizationBasicAuxiliary(coef1, coef2, intratio, n, new SimpleMatrix[]{A1[1], A2[1]}, gamma, v);
         } else if (K1[1] == 0 && K2[1] == 0) {
-            result = directionPolarizationBasicAuxiliary(coef1, coef2, intratio, n, new Vector[]{A1[0], A2[0]}, gamma, v);
+            result = directionPolarizationBasicAuxiliary(coef1, coef2, intratio, n, new SimpleMatrix[]{A1[0], A2[0]}, gamma, v);
         } else {
             //If not fully polarized then everaging over all possible surpepositions of two independant polarizations
             for (int s = 0; s < AbstractThomsonSource.NUMBER_OF_POL_PARAM; s++) {
-                result[s] = (new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                        RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT,
-                        RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT)).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
-                        new UnivariatePolarizationIntegrationPolarization(coef1, coef2,
-                                intratio, gamma, n, v, s), -Math.PI, Math.PI) / 2 / Math.PI;
+                try {
+                    result[s] = newIntegrator().integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                            new UnivariatePolarizationIntegrationPolarization(coef1, coef2,
+                                    intratio, gamma, n, v, s), -Math.PI, Math.PI) / 2 / Math.PI;
+                } catch (MaxCountExceededException ex) {
+                    result[s] = 0;
+                }
             }
         }
         result = multiplyPolarizationParameters(result, coef3);
@@ -272,7 +273,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         //If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
         // If a Stocks intensity is NaN then set it to zero
         for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(result[i]).isNaN() || new Double(result[0]).isNaN() || result[0] == 0) {
+            if (!Double.isFinite(result[i]) || !Double.isFinite(result[0]) || result[0] == 0) {
                 result[i] = 0;
             }
         }
@@ -290,7 +291,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param index
      * @return
      */
-    private double directionPolarizationBasic(Vector n, Vector v, double e, double gamma, double inten, int index) {
+    private double directionPolarizationBasic(SimpleMatrix n, SimpleMatrix v, double e, double gamma, double inten, int index) {
         //If gamma is zero (negative expression under the root) then return zero
         if (gamma == 0) {
             return 0;
@@ -300,11 +301,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         double result;
         double[] K1 = lp.getKA1();
         double[] K2 = lp.getKA2();
-        Vector[] A1 = lp.getA1();
-        Vector[] A2 = lp.getA2();
+        SimpleMatrix[] A1 = lp.getA1();
+        SimpleMatrix[] A2 = lp.getA2();
         gamma2 = gamma * gamma;
         mv = Math.sqrt(1.0 - 1.0 / gamma2);//Dimesionaless speed
-        pr = n.innerProduct(v);
+        pr = n.dot(v);
         intratio = inten / sIntensity;
         //Parameter of non-linearity
         M = intratio * (1 + pr) / 4 * (1 - mv);
@@ -318,21 +319,23 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         //Checking if the radiation is fully poolarized and then just calculating intensity
         if (K1[0] == 0 && K2[0] == 0) {
             result = coef3 * directionPolarizationBasicAuxiliary(coef1, coef2, intratio,
-                    n, new Vector[]{A1[1], A2[1]}, gamma, v)[index];
+                    n, new SimpleMatrix[]{A1[1], A2[1]}, gamma, v)[index];
         } else if (K1[1] == 0 && K2[1] == 0) {
             result = coef3 * directionPolarizationBasicAuxiliary(coef1, coef2, intratio,
-                    n, new Vector[]{A1[0], A2[0]}, gamma, v)[index];
+                    n, new SimpleMatrix[]{A1[0], A2[0]}, gamma, v)[index];
         } else {
             //If not fully polarized then averaging over all possible surpepositions of two independant polarizations
-            result = coef3 * (new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY,
-                    RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT,
-                    RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT)).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
-                    new UnivariatePolarizationIntegrationPolarization(coef1, coef2,
-                            intratio, gamma, n, v, index), -Math.PI, Math.PI) / 2 / Math.PI;
+            try {
+                result = coef3 * newIntegrator().integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                        new UnivariatePolarizationIntegrationPolarization(coef1, coef2,
+                                intratio, gamma, n, v, index), -Math.PI, Math.PI) / 2 / Math.PI;
+            } catch (MaxCountExceededException ex) {
+                result = 0;
+            }
         }
 
         //Returning the result and doing some checks
-        return (new Double(result).isNaN() || (result == 0 && index == 0)) ? 0 : result;
+        return (!Double.isFinite(result) || (result == 0 && index == 0)) ? 0 : result;
     }
 
     /**
@@ -340,30 +343,28 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      *
      * @param cf1
      * @param cf2
-     * @param cf3
      * @param intratio
      * @param n
      * @param B
      * @return
      */
-    private double directionFluxBasicAuxiliary(double cf1, double cf2, double intratio, Vector n, Vector[] B) {
+    private double directionFluxBasicAuxiliary(double cf1, double cf2, double intratio, SimpleMatrix n, SimpleMatrix[] B) {
         double K1, K2, a1, a2, a3, result = 0;
         double[] f = new double[8]; //An array for integrals
-        K1 = B[0].innerProduct(B[0]);
-        K2 = B[1].innerProduct(B[1]);
+        K1 = B[0].dot(B[0]);
+        K2 = B[1].dot(B[1]);
         //If the fieled is zero, rerurn zero
         if (K1 != 0 || K2 != 0) {
-            a1 = cf1 * n.innerProduct(B[0]);
-            a2 = cf1 * n.innerProduct(B[1]);
+            a1 = cf1 * n.dot(B[0]);
+            a2 = cf1 * n.dot(B[1]);
             a3 = cf2 * (K1 - K2);
             //Calculation of six independent non-linear Fourier integrals necessary for cross-section determination
             for (int t = 2; t < 8; t++) {
-                //Creating a Romberg integrator and a UnivariateFunction object and then integrating
                 try {
-                    f[t] = (new RombergIntegrator(getPrecision() / 100, RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY, RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT,
-                            RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT)).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                    f[t] = new AdaptiveLegendreGaussIntegrator(15, getPrecision() / 100,
+                            BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
                             new UnivariateFourierHarmonics(a1, a2, a3, t), -Math.PI, Math.PI) / 2 / Math.PI - 1;
-                } catch (TooManyEvaluationsException ex) {
+                } catch (MaxCountExceededException ex) {
                     f[t] = 0;
                 }
             }
@@ -375,7 +376,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                     - (f[2] * f[2] + f[3] * f[3]) * K1 - (f[4] * f[4] + f[5] * f[5]) * K2
                     + (f[6] * f[0] + f[7] * f[1]) * (K1 - K2) / 2);
         }
-        return new Double(result).isNaN() ? 0 : result;
+        return Double.isFinite(result) ? result : 0;
     }
 
     /**
@@ -391,26 +392,26 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param v
      * @return
      */
-    private double[] directionPolarizationBasicAuxiliary(double cf1, double cf2, double intratio, Vector n, Vector[] B, double gamma, Vector v) {
+    private double[] directionPolarizationBasicAuxiliary(double cf1, double cf2, double intratio, SimpleMatrix n, SimpleMatrix[] B, double gamma, SimpleMatrix v) {
         double K1, K2, a1, a2, a3, gamma2, mv, pr, sq, sqrtratio;
         //Auxialiry parameters
         gamma2 = gamma * gamma;
         mv = Math.sqrt(1.0 - 1.0 / gamma2);//Dimesionaless speed
-        pr = n.innerProduct(v);
+        pr = n.dot(v);
         sq = Math.sqrt(1.0 - pr * pr);
         sqrtratio = Math.sqrt(intratio);
         //Arrays for real and imagenary parts of polarization vectors
-        Vector pol1 = new BasicVector(new double[]{0, 0});
-        Vector pol2 = new BasicVector(new double[]{0, 0});
-        Matrix T;
+        SimpleMatrix pol1 = new SimpleMatrix(2, 1, true, new double[]{0, 0});
+        SimpleMatrix pol2 = new SimpleMatrix(2, 1, true, new double[]{0, 0});
+        SimpleMatrix T;
         //Defining a vector orthogonal to e_x and n
-        Vector e0 = crossProduct3D(new BasicVector(new double[]{1, 0, 0}), n);
-        e0 = e0.divide(e0.fold(Vectors.mkEuclideanNormAccumulator()));
+        SimpleMatrix e0 = crossProduct3D(new SimpleMatrix(3, 1, true, new double[]{1, 0, 0}), n);
+        e0 = e0.divide(e0.normF());
         //Defining ortogonal unity vectors
-        Vector e1, e2;
+        SimpleMatrix e1, e2;
         if (sq != 0) {
             e1 = crossProduct3D(n, v);
-            e1 = e1.divide(e1.fold(Vectors.mkEuclideanNormAccumulator()));
+            e1 = e1.divide(e1.normF());
         } else {
             e1 = e0;
         }
@@ -419,21 +420,20 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         double[] result = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
         //A vector for integral coefficients
         double[] f = new double[8]; //An array for integrals
-        K1 = B[0].innerProduct(B[0]);
-        K2 = B[1].innerProduct(B[1]);
+        K1 = B[0].dot(B[0]);
+        K2 = B[1].dot(B[1]);
         //If the fieled is zero, rerurn zero
         if (K1 != 0 || K2 != 0) {
-            a1 = cf1 * n.innerProduct(B[0]);
-            a2 = cf1 * n.innerProduct(B[1]);
+            a1 = cf1 * n.dot(B[0]);
+            a2 = cf1 * n.dot(B[1]);
             a3 = cf2 * (K1 - K2);
             //Calculation of six independent non-linear Fourier integrals necessary for cross-section determination
             for (int t = 2; t < 8; t++) {
-                //Creating a Romberg integrator and a UnivariateFunction object and then integrating
                 try {
-                    f[t] = (new RombergIntegrator(getPrecision(), RombergIntegrator.DEFAULT_ABSOLUTE_ACCURACY, RombergIntegrator.DEFAULT_MIN_ITERATIONS_COUNT,
-                            RombergIntegrator.ROMBERG_MAX_ITERATIONS_COUNT)).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                    f[t] = new AdaptiveLegendreGaussIntegrator(15, getPrecision(),
+                            BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
                             new UnivariateFourierHarmonics(a1, a2, a3, t), -Math.PI, Math.PI) / 2 / Math.PI - 1;
-                } catch (TooManyEvaluationsException ex) {
+                } catch (MaxCountExceededException ex) {
                     f[t] = 0;
                 }
             }
@@ -441,19 +441,19 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             f[0] = -(a1 * f[2] + a2 * f[4] + 2 * a3 * f[6]) / ordernumber;
             f[1] = -(a1 * f[3] + a2 * f[5] + 2 * a3 * f[7]) / ordernumber;
             //Calculating orthogonal polarization vectors
-            pol1.set(0, -e1.innerProduct(B[0]) * f[2] - e1.innerProduct(B[1]) * f[4]);
-            pol2.set(0, -e1.innerProduct(B[0]) * f[3] - e1.innerProduct(B[1]) * f[5]);
+            pol1.set(0, -e1.dot(B[0]) * f[2] - e1.dot(B[1]) * f[4]);
+            pol2.set(0, -e1.dot(B[0]) * f[3] - e1.dot(B[1]) * f[5]);
             pol1.set(1, gamma * (mv - intratio * (K1 + K2) / 4 / gamma2 / (1 + mv)) * sq * f[0] / sqrtratio
-                    + (e2.innerProduct(B[0]) * f[2] + e2.innerProduct(B[1]) * f[4])
+                    + (e2.dot(B[0]) * f[2] + e2.dot(B[1]) * f[4])
                     - sqrtratio * (K1 - K2) / 4 / gamma / (1 + mv) * f[6] * sq);
             pol2.set(1, gamma * (mv - intratio * (K1 + K2) / 4 / gamma2 / (1 + mv)) * sq * f[1] / sqrtratio
-                    + (e2.innerProduct(B[0]) * f[3] + e2.innerProduct(B[1]) * f[5])
+                    + (e2.dot(B[0]) * f[3] + e2.dot(B[1]) * f[5])
                     - sqrtratio * (K1 - K2) / 4 / gamma / (1 + mv) * f[7] * sq);
 
             //Transforming pol1 and pol2 into the initial coordinate system
             T = get2DTransform(v, n);
-            pol1 = T.transpose().multiply(pol1);
-            pol2 = T.transpose().multiply(pol2);
+            pol1 = T.transpose().mult(pol1);
+            pol2 = T.transpose().mult(pol2);
             //Calculating the elements of the polarization matrix
             result[0] = (pol1.get(0) * pol1.get(0) + pol2.get(0) * pol2.get(0) + pol1.get(1) * pol1.get(1) + pol2.get(1) * pol2.get(1)) / 2;
             result[1] = pol1.get(0) * pol1.get(1) + pol2.get(0) * pol2.get(1);
@@ -463,7 +463,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         //If the intensity is NaN, zero or less than zero then all Stocks intensities to zero
         // If a Stocks intensity is NaN then set it to zero
         for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
-            if (new Double(result[i]).isNaN() || new Double(result[0]).isNaN() || result[0] == 0) {
+            if (!Double.isFinite(result[i]) || !Double.isFinite(result[0]) || result[0] == 0) {
                 result[i] = 0;
             }
         }
@@ -480,10 +480,10 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param inten
      * @return
      */
-    private double calculateGamma(Vector n, Vector v, double e, double inten) {
+    private double calculateGamma(SimpleMatrix n, SimpleMatrix v, double e, double inten) {
         double rho, csphi, th2, ac, koef;
-        th2 = (1 - n.innerProduct(v)) * 2;
-        csphi = v.innerProduct(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
+        th2 = (1 - n.dot(v)) * 2;
+        csphi = v.dot(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
         ac = lp.getPhotonEnergy() / (AbstractElectronBunch.mc2 * AbstractElectronBunch.E * 1e6);
         koef = 2 * (1 + csphi) * lp.getPhotonEnergy() / e - th2;
 
@@ -503,9 +503,9 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
      * @param inten
      * @return
      */
-    private double calculateGammaDerivative(Vector n, Vector v, double e, double inten) {
+    private double calculateGammaDerivative(SimpleMatrix n, SimpleMatrix v, double e, double inten) {
         double rho, fqratio, csphi, ac, gamma;
-        csphi = v.innerProduct(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
+        csphi = v.dot(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
         ac = lp.getPhotonEnergy() / (AbstractElectronBunch.mc2 * AbstractElectronBunch.E * 1e6);
 
         rho = inten / sIntensity / 2;
@@ -517,14 +517,14 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyBrillianceNoSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException {
+    public double directionFrequencyBrillianceNoSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             if (n.get(0) + n.get(1) + n.get(2) == 0) {
                 throw new LocalException(x);
             }
             try {
-                return directionFrequencyVolumeFluxNoSpread(r0.add(n.multiply(x)), n, v, e) + SHIFT * getShiftfactor();
+                return directionFrequencyVolumeFluxNoSpread(r0.plus(n.scale(x)), n, v, e);
             } catch (InterruptedException ex) {
                 return 0;
             }
@@ -534,7 +534,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyBrillianceSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException {
+    public double directionFrequencyBrillianceSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         //If Monte-Carlo use special function
         if (isMonteCarlo()) {
             return directionFrequencyBrillianceSpreadMonteCarlo(r0, n, v, e);
@@ -545,7 +545,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                 throw new LocalException(x);
             }
             try {
-                return directionFrequencyVolumeFluxSpread(r0.add(n.multiply(x)), n, v, e) + SHIFT * getShiftfactor();
+                return directionFrequencyVolumeFluxSpread(r0.plus(n.scale(x)), n, v, e);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return 0;
@@ -554,82 +554,81 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
         //Checking if NaN and setting to zero
         double result = directionIntegralBasic(r0, n, func, ordernumber);
-        return new Double(result).isNaN() ? 0 : result;
+        return Double.isFinite(result) ? result : 0;
     }
 
     //Private method for 4D MonterCarlo integration of brilliance
-    private double directionFrequencyBrillianceSpreadMonteCarlo(Vector r0, Vector n, Vector v0, double e) throws InterruptedException {
+    private double directionFrequencyBrillianceSpreadMonteCarlo(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v0, double e) throws InterruptedException {
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        // We need to synchronize threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-        // Atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        double res;
-        final int itNumber = 10 * Math.round(getNpEmittance() / threadNumber);
-
-        //Defining the upper and lower integration limits of the time integral
-        double t_semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
-
-        //Defining the upper and lower integration limits of the direction integral
-        double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
-                / Math.sqrt(Math.pow(lp.getLength() * n.get(0), 2) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
-
-        // Splitting the job into a number of threads
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double dr, rx, ry, time, tm, psum = 0;
-                Vector r, re, rph, rphh, dv, v = new BasicVector(new double[]{0.0, 0.0, 0.0});
-
-                //Calculating a partial sum
-                for (int i = 0; i < itNumber; i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-
-                    //Setting random direction position
-                    dr = r0.fold(Vectors.mkEuclideanNormAccumulator()) + semiwidth * (2 * Math.random() - 1);
-                    r = r0.add(n.multiply(dr));
-                    rph = lp.getTransformedCoordinates(r);
-
-                    //Setting random angles
-                    rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
-                    ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
-
-                    //Setting random time
-                    double t_shft = ((rph.get(2) - lp.getDelay()) * eb.getLength() * eb.getLength() + (r.get(2) - eb.getShift().get(2)) * lp.getLength() * lp.getLength())
-                            / (eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
-                    time = t_shft - t_semilength + 2 * Math.random() * t_semilength;
-                    rphh = rph.copy();
-                    rphh.set(2, rphh.get(2) - time);
-                    re = r.copy();
-                    re.set(2, re.get(2) - time);
-
-                    v.set(0, rx);
-                    v.set(1, ry);
-                    v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                    dv = v.subtract(v0);
-                    tm = directionFrequencyFluxNoSpread(n, v, rphh, e) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dv.get(0), dv.get(1))
-                            * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
-                    psum += new Double(tm).isNaN() ? 0 : tm;
-                }
-                sum.add(psum);
-                lt.countDown();
-            });
-        }
         try {
+            // We need to synchronize threads
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            // Atomic adder
+            DoubleAdder sum = new DoubleAdder();
+            double res;
+            final int itNumber = 10 * Math.round(getNpEmittance() / threadNumber);
+
+            //Defining the upper and lower integration limits of the time integral
+            double t_semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+
+            //Defining the upper and lower integration limits of the direction integral
+            double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
+                    / Math.sqrt(Math.pow(lp.getLength(), 2) * (Math.pow(n.get(0), 2) + Math.pow(n.get(1), 2)) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
+
+            // Splitting the job into a number of threads
+            for (int m = 0; m < threadNumber; m++) {
+                execs.execute(() -> {
+                    double dr, rx, ry, time, tm, psum = 0;
+                    SimpleMatrix r, re, rph, rphh, dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+
+                    //Calculating a partial sum
+                    for (int i = 0; i < itNumber; i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+
+                        //Setting random direction position
+                        dr = r0.normF() + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                        r = r0.plus(n.scale(dr));
+                        rph = lp.getTransformedCoordinates(r);
+
+                        //Setting random angles
+                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getXSpread();
+                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getYSpread();
+
+                        //Setting random time
+                        double t_shft = ((rph.get(2) - lp.getDelay()) * eb.getLength() * eb.getLength() + (r.get(2) - eb.getShift().get(2)) * lp.getLength() * lp.getLength())
+                                / (eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+                        time = t_shft - t_semilength + 2 * ThreadLocalRandom.current().nextDouble() * t_semilength;
+                        rphh = rph.copy();
+                        rphh.set(2, rphh.get(2) - time);
+                        re = r.copy();
+                        re.set(2, re.get(2) - time);
+
+                        v.set(0, rx);
+                        v.set(1, ry);
+                        v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
+                        dv = v.minus(v0);
+                        tm = directionFrequencyFluxNoSpread(n, v, rphh, e) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dv.get(0), dv.get(1))
+                                * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
+                        psum += Double.isFinite(tm) ? tm : 0;
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
             lt.await();
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
+            // Outputting the final normalized result
+            res = 32 * Math.PI * semiwidth * t_semilength * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0) + eb.getyWidth2(0.0)))
+                    * sum.sum() / itNumber / threadNumber;
+            return Double.isFinite(res) ? res : 0;
+        } finally {
+            execs.shutdownNow();
         }
-        execs.shutdownNow();
-        // Outputting the final normalized result
-        res = 32 * Math.PI * semiwidth * t_semilength * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0) + eb.getyWidth2(0.0)))
-                * sum.sum() / itNumber / threadNumber;
-        return new Double(res).isNaN() ? 0 : res;
     }
 
     @Override
-    public double[] directionFrequencyBrilliancePolarizationNoSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException {
+    public double[] directionFrequencyBrilliancePolarizationNoSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         double[] stocks = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
         for (int i = 0; i < AbstractThomsonSource.NUMBER_OF_POL_PARAM; i++) {
             stocks[i] = directionFrequencyBrilliancePolarizationNoSpread(r0, n, v, e, i);
@@ -638,7 +637,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double[] directionFrequencyBrilliancePolarizationSpread(Vector r0, Vector n, Vector v, double e) throws InterruptedException {
+    public double[] directionFrequencyBrilliancePolarizationSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         double[] stocks = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
         for (int i = 0; i < AbstractThomsonSource.NUMBER_OF_POL_PARAM; i++) {
             stocks[i] = directionFrequencyBrilliancePolarizationSpread(r0, n, v, e, i);
@@ -647,14 +646,14 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyBrilliancePolarizationNoSpread(Vector r0, Vector n, Vector v, double e, int index) throws InterruptedException {
+    public double directionFrequencyBrilliancePolarizationNoSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             if (n.get(0) + n.get(1) + n.get(2) == 0) {
                 throw new LocalException(x);
             }
             try {
-                return directionFrequencyVolumePolarizationNoSpread(r0.add(n.multiply(x)), n, v, e, index) + SHIFT * getShiftfactor();
+                return directionFrequencyVolumePolarizationNoSpread(r0.plus(n.scale(x)), n, v, e, index);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return 0;
@@ -663,11 +662,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
         //Checking if NaN and setting to zero
         double result = directionIntegralBasic(r0, n, func, ordernumber);
-        return new Double(result).isNaN() ? 0 : result;
+        return Double.isFinite(result) ? result : 0;
     }
 
     @Override
-    public double directionFrequencyBrilliancePolarizationSpread(Vector r0, Vector n, Vector v, double e, int index) throws InterruptedException {
+    public double directionFrequencyBrilliancePolarizationSpread(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         //If Monte-Carlo use special function
         if (isMonteCarlo()) {
             return directionFrequencyBrilliancePolarizationSpreadMonteCarlo(r0, n, v, e, index);
@@ -678,7 +677,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                 throw new LocalException(x);
             }
             try {
-                return directionFrequencyVolumePolarizationSpread(r0.add(n.multiply(x)), n, v, e, index) + SHIFT * getShiftfactor();
+                return directionFrequencyVolumePolarizationSpread(r0.plus(n.scale(x)), n, v, e, index);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return 0;
@@ -687,94 +686,93 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
         //Checking if NaN and setting to zero
         double result = directionIntegralBasic(r0, n, func, ordernumber);
-        return new Double(result).isNaN() ? 0 : result;
+        return Double.isFinite(result) ? result : 0;
     }
 
     //A private method for 4D MonterCarlo integration of polarization
-    private double directionFrequencyBrilliancePolarizationSpreadMonteCarlo(Vector r0, Vector n, Vector v0, double e, int index) throws InterruptedException {
+    private double directionFrequencyBrilliancePolarizationSpreadMonteCarlo(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v0, double e, int index) throws InterruptedException {
         ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
-        // We need to synchronize threads
-        CountDownLatch lt = new CountDownLatch(threadNumber);
-        // Atomic adder
-        DoubleAdder sum = new DoubleAdder();
-        double res;
-        final int itNumber = 10 * Math.round(getNpEmittance() / threadNumber);
-
-        //Defining the upper and lower integration limits of the time integral
-        double t_semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
-
-        //Defining the upper and lower integration limits of the direction integral
-        double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
-                / Math.sqrt(Math.pow(lp.getLength() * n.get(0), 2) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
-
-        // Splitting the job into a number of threads
-        for (int m = 0; m < threadNumber; m++) {
-            execs.execute(() -> {
-                double dr, rx, ry, time, tm, psum = 0;
-                Vector r, re, rph, rphh, dv, v = new BasicVector(new double[]{0.0, 0.0, 0.0});
-
-                //Calculating a partial sum
-                for (int i = 0; i < itNumber; i++) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-
-                    //Setting random direction position
-                    dr = r0.fold(Vectors.mkEuclideanNormAccumulator()) + semiwidth * (2 * Math.random() - 1);
-                    r = r0.add(n.multiply(dr));
-                    rph = lp.getTransformedCoordinates(r);
-
-                    //Setting random angles
-                    rx = (2 * Math.random() - 1) * INT_RANGE * eb.getXSpread();
-                    ry = (2 * Math.random() - 1) * INT_RANGE * eb.getYSpread();
-
-                    //Setting random time
-                    double t_shft = ((rph.get(2) - lp.getDelay()) * eb.getLength() * eb.getLength() + (r.get(2) - eb.getShift().get(2)) * lp.getLength() * lp.getLength())
-                            / (eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
-                    time = t_shft - t_semilength + 2 * Math.random() * t_semilength;
-                    rphh = rph.copy();
-                    rphh.set(2, rphh.get(2) - time);
-                    re = r.copy();
-                    re.set(2, re.get(2) - time);
-
-                    v.set(0, rx);
-                    v.set(1, ry);
-                    v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                    dv = v.subtract(v0);
-                    tm = directionFrequencyPolarizationNoSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dv.get(0), dv.get(1))
-                            * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
-                    psum += new Double(tm).isNaN() ? 0 : tm;
-                }
-                sum.add(psum);
-                lt.countDown();
-            });
-        }
         try {
+            // We need to synchronize threads
+            CountDownLatch lt = new CountDownLatch(threadNumber);
+            // Atomic adder
+            DoubleAdder sum = new DoubleAdder();
+            double res;
+            final int itNumber = 10 * Math.round(getNpEmittance() / threadNumber);
+
+            //Defining the upper and lower integration limits of the time integral
+            double t_semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+
+            //Defining the upper and lower integration limits of the direction integral
+            double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
+                    / Math.sqrt(Math.pow(lp.getLength(), 2) * (Math.pow(n.get(0), 2) + Math.pow(n.get(1), 2)) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
+
+            // Splitting the job into a number of threads
+            for (int m = 0; m < threadNumber; m++) {
+                execs.execute(() -> {
+                    double dr, rx, ry, time, tm, psum = 0;
+                    SimpleMatrix r, re, rph, rphh, dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+
+                    //Calculating a partial sum
+                    for (int i = 0; i < itNumber; i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+
+                        //Setting random direction position
+                        dr = r0.normF() + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                        r = r0.plus(n.scale(dr));
+                        rph = lp.getTransformedCoordinates(r);
+
+                        //Setting random angles
+                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getXSpread();
+                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getYSpread();
+
+                        //Setting random time
+                        double t_shft = ((rph.get(2) - lp.getDelay()) * eb.getLength() * eb.getLength() + (r.get(2) - eb.getShift().get(2)) * lp.getLength() * lp.getLength())
+                                / (eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+                        time = t_shft - t_semilength + 2 * ThreadLocalRandom.current().nextDouble() * t_semilength;
+                        rphh = rph.copy();
+                        rphh.set(2, rphh.get(2) - time);
+                        re = r.copy();
+                        re.set(2, re.get(2) - time);
+
+                        v.set(0, rx);
+                        v.set(1, ry);
+                        v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
+                        dv = v.minus(v0);
+                        tm = directionFrequencyPolarizationNoSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dv.get(0), dv.get(1))
+                                * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
+                        psum += Double.isFinite(tm) ? tm : 0;
+                    }
+                    sum.add(psum);
+                    lt.countDown();
+                });
+            }
             lt.await();
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
+            // Outputting the final normalized result
+            res = 32 * Math.PI * semiwidth * t_semilength * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0) + eb.getyWidth2(0.0)))
+                    * sum.sum() / itNumber / threadNumber;
+            return Double.isFinite(res) ? res : 0;
+        } finally {
+            execs.shutdownNow();
         }
-        execs.shutdownNow();
-        // Outputting the final normalized result
-        res = 32 * Math.PI * semiwidth * t_semilength * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0) + eb.getyWidth2(0.0)))
-                * sum.sum() / itNumber / threadNumber;
-        return new Double(res).isNaN() ? 0 : res;
     }
 
     @Override
-    public double directionFrequencyVolumeFluxNoSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException {
+    public double directionFrequencyVolumeFluxNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
-        Vector rph = lp.getTransformedCoordinates(r);
+        SimpleMatrix rph = lp.getTransformedCoordinates(r);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            Vector ree = r.copy();
+            SimpleMatrix ree = r.copy();
             ree.set(2, ree.get(2) - x);
-            Vector rphh = rph.copy();
+            SimpleMatrix rphh = rph.copy();
             rphh.set(2, rphh.get(2) - x);
             double tmp = directionFrequencyFluxNoSpread(n, v, rphh, e) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
-            return new Double(tmp).isNaN() ? 0 : tmp;
+            return Double.isFinite(tmp) ? tmp : 0;
         };
 
         //Returning the result
@@ -782,7 +780,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double[] directionFrequencyVolumePolarizationNoSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException {
+    public double[] directionFrequencyVolumePolarizationNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         double[] stocks = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
         for (int i = 0; i < AbstractThomsonSource.NUMBER_OF_POL_PARAM; i++) {
             stocks[i] = directionFrequencyVolumePolarizationNoSpread(r, n, v, e, i);
@@ -791,19 +789,19 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyVolumePolarizationNoSpread(Vector r, Vector n, Vector v, double e, int index) throws InterruptedException {
+    public double directionFrequencyVolumePolarizationNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
-        Vector rph = lp.getTransformedCoordinates(r);
+        SimpleMatrix rph = lp.getTransformedCoordinates(r);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            Vector ree = r.copy();
+            SimpleMatrix ree = r.copy();
             ree.set(2, ree.get(2) - x);
-            Vector rphh = rph.copy();
+            SimpleMatrix rphh = rph.copy();
             rphh.set(2, rphh.get(2) - x);
             double tmp = directionFrequencyPolarizationNoSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
-            return new Double(tmp).isNaN() ? 0 : tmp;
+            return Double.isFinite(tmp) ? tmp : 0;
         };
 
         //Returning the result
@@ -811,20 +809,20 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyVolumeFluxSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException {
+    public double directionFrequencyVolumeFluxSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
-        Vector rph = lp.getTransformedCoordinates(r);
+        SimpleMatrix rph = lp.getTransformedCoordinates(r);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            Vector ree = r.copy();
+            SimpleMatrix ree = r.copy();
             ree.set(2, ree.get(2) - x);
-            Vector rphh = rph.copy();
+            SimpleMatrix rphh = rph.copy();
             rphh.set(2, rphh.get(2) - x);
             try {
                 double tmp = directionFrequencyFluxSpread(n, v, rphh, e) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
-                return new Double(tmp).isNaN() ? 0 : tmp;
+                return Double.isFinite(tmp) ? tmp : 0;
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return 0;
@@ -836,7 +834,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double[] directionFrequencyVolumePolarizationSpread(Vector r, Vector n, Vector v, double e) throws InterruptedException {
+    public double[] directionFrequencyVolumePolarizationSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         double[] stocks = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
         for (int i = 0; i < AbstractThomsonSource.NUMBER_OF_POL_PARAM; i++) {
             stocks[i] = directionFrequencyVolumePolarizationSpread(r, n, v, e, i);
@@ -845,20 +843,20 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     @Override
-    public double directionFrequencyVolumePolarizationSpread(Vector r, Vector n, Vector v, double e, int index) throws InterruptedException {
+    public double directionFrequencyVolumePolarizationSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
-        Vector rph = lp.getTransformedCoordinates(r);
+        SimpleMatrix rph = lp.getTransformedCoordinates(r);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            Vector ree = r.copy();
+            SimpleMatrix ree = r.copy();
             ree.set(2, ree.get(2) - x);
-            Vector rphh = rph.copy();
+            SimpleMatrix rphh = rph.copy();
             rphh.set(2, rphh.get(2) - x);
             try {
                 double tmp = directionFrequencyPolarizationSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
-                return new Double(tmp).isNaN() ? 0 : tmp;
+                return Double.isFinite(tmp) ? tmp : 0;
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return 0;
@@ -870,8 +868,8 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     /**
-     * An auxiliary class for eight Romberg integrators for Fourier polarization
-     * harmonics calculations
+     * An auxiliary class for eight adaptive Gauss-Legendre integrators for
+     * Fourier polarization harmonics calculations
      */
     private class UnivariateFourierHarmonics implements UnivariateFunction {
 
@@ -898,9 +896,9 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     private class UnivariatePolarizationIntegration implements UnivariateFunction {
 
         private final double cf1, cf2, intratio;
-        private final Vector n;
+        private final SimpleMatrix n;
 
-        public UnivariatePolarizationIntegration(double cf1, double cf2, double intratio, Vector n) {
+        public UnivariatePolarizationIntegration(double cf1, double cf2, double intratio, SimpleMatrix n) {
             this.cf1 = cf1;
             this.cf2 = cf2;
             this.intratio = intratio;
@@ -910,7 +908,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         @Override
         public double value(double phase) {
             //Getting phase weighted superposition of polarizations
-            Vector[] B = lp.getPhaseWeightedPolarizationVectors2(phase);
+            SimpleMatrix[] B = lp.getPhaseWeightedPolarizationVectors2(phase);
             //Returning the calculated intensity
             return directionFluxBasicAuxiliary(cf1, cf2, intratio, n, B);
         }
@@ -923,11 +921,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     private class UnivariatePolarizationIntegrationPolarization implements UnivariateFunction {
 
         private final double cf1, cf2, intratio, gamma;
-        private final Vector n, v;
+        private final SimpleMatrix n, v;
         private final int index;
 
         public UnivariatePolarizationIntegrationPolarization(double cf1, double cf2,
-                double intratio, double gamma, Vector n, Vector v, int index) {
+                double intratio, double gamma, SimpleMatrix n, SimpleMatrix v, int index) {
             this.cf1 = cf1;
             this.cf2 = cf2;
             this.intratio = intratio;
@@ -940,7 +938,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         @Override
         public double value(double phase) {
             //Getting phase weighted superposition of polarizations
-            Vector[] B = lp.getPhaseWeightedPolarizationVectors2(phase);
+            SimpleMatrix[] B = lp.getPhaseWeightedPolarizationVectors2(phase);
             //Returning the calculated intensity
             return directionPolarizationBasicAuxiliary(cf1, cf2, intratio, n, B, gamma, v)[index];
         }
