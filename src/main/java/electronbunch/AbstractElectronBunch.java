@@ -16,8 +16,7 @@
  */
 package electronbunch;
 
-import org.la4j.Vector;
-import org.la4j.vector.dense.BasicVector;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  *
@@ -29,7 +28,7 @@ public abstract class AbstractElectronBunch implements Cloneable {
     /**
      * The charge of electron
      */
-    public static final double E = 1.602e-19;
+    public static final double E = 1.602176634e-19;
 
     /**
      * The mass of electron in MeV
@@ -70,16 +69,16 @@ public abstract class AbstractElectronBunch implements Cloneable {
     /**
      * Electron bunch shift relative to the laser pulse, m
      */
-    protected Vector shift;
+    protected SimpleMatrix shift;
 
     public AbstractElectronBunch() {
-        shift = new BasicVector(new double[]{0.0, 0.0, 0.0});
+        shift = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
     }
 
     @Override
     public Object clone() throws CloneNotSupportedException {
         Object tm = super.clone();
-        ((AbstractElectronBunch) tm).setShift(new BasicVector(new double[]{this.getShift().get(0),
+        ((AbstractElectronBunch) tm).setShift(new SimpleMatrix(3, 1, true, new double[]{this.getShift().get(0),
             this.getShift().get(1), this.getShift().get(2)}));
         return tm;
     }
@@ -203,14 +202,14 @@ public abstract class AbstractElectronBunch implements Cloneable {
     /**
      * @return the shift
      */
-    public Vector getShift() {
-        return shift.copy();
+    public SimpleMatrix getShift() {
+        return shift;
     }
 
     /**
      * @param shift the shift to set
      */
-    public void setShift(Vector shift) {
+    public void setShift(SimpleMatrix shift) {
         this.shift = shift;
     }
 
@@ -276,13 +275,37 @@ public abstract class AbstractElectronBunch implements Cloneable {
     }
 
     /**
+     * The angular distribution of electrons in the bunch in x direction
+     *
+     * @param thetax
+     * @return
+     */
+    public double angleXDistribution(double thetax) {
+        double dpx = getXSpread();
+        return Math.exp(-Math.pow(thetax / dpx, 2)) / dpx / Math.sqrt(Math.PI);
+    }
+
+    /**
+     * The angular distribution of electrons in the bunch in y direction
+     *
+     * @param thetay
+     * @return
+     */
+    public double angleYDistribution(double thetay) {
+        double dpy = getYSpread();
+        return Math.exp(-Math.pow(thetay / dpy, 2)) / dpy / Math.sqrt(Math.PI);
+    }
+
+    /**
      * The angular distribution of electrons in the bunch
      *
      * @param thetax
      * @param thetay
      * @return
      */
-    public abstract double angleDistribution(double thetax, double thetay);
+    public double angleDistribution(double thetax, double thetay) {
+        return angleXDistribution(thetax) * angleYDistribution(thetay);
+    }
 
     /**
      * The transversal spatial distribution of electrons in the bunch
@@ -290,7 +313,7 @@ public abstract class AbstractElectronBunch implements Cloneable {
      * @param r
      * @return
      */
-    public abstract double tSpatialDistribution(Vector r);
+    public abstract double tSpatialDistribution(SimpleMatrix r);
 
     /**
      * The longitudinal spatial distribution of electrons in the bunch
@@ -298,7 +321,7 @@ public abstract class AbstractElectronBunch implements Cloneable {
      * @param r
      * @return
      */
-    public abstract double lSpatialDistribution(Vector r);
+    public abstract double lSpatialDistribution(SimpleMatrix r);
 
     /**
      * Returning the width of the electron bunch in x direction at position z

@@ -16,7 +16,7 @@
  */
 package laserpulse;
 
-import org.la4j.Vector;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  * A class for Gaussian laser pulse properties. All properties are in the SI
@@ -45,13 +45,13 @@ public class GaussianLaserPulse extends AbstractLaserPulse {
     }
 
     @Override
-    public double tSpatialDistribution(Vector r) {
+    public double tSpatialDistribution(SimpleMatrix r) {
         double K = (Math.pow(r.get(0), 2) + Math.pow(r.get(1), 2)) / getWidth2(r.get(2));
         return Math.exp(-K) / getWidth2(r.get(2)) / Math.PI;
     }
 
     @Override
-    public double lSpatialDistribution(Vector r) {
+    public double lSpatialDistribution(SimpleMatrix r) {
         return Math.exp(-Math.pow((r.get(2) - getDelay()) / getLength(), 2)) / getLength() / Math.sqrt(Math.PI);
     }
 }

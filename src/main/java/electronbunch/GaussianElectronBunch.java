@@ -20,7 +20,7 @@ package electronbunch;
  * The package for the laser-electron source simulation
  *
  */
-import org.la4j.Vector;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  * A class for properties of the Gaussian electron bunch. All properties are in
@@ -39,27 +39,12 @@ public class GaussianElectronBunch extends AbstractElectronBunch {
     }
 
     /**
-     * The angular distribution of electrons in the Gaussian bunch
-     *
-     * @param thetax
-     * @param thetay
-     * @return
-     */
-    @Override
-    public double angleDistribution(double thetax, double thetay) {
-        double dpx = getXSpread();
-        double dpy = getYSpread();
-        return Math.exp(-Math.pow(thetax / dpx, 2) - Math.pow(thetay / dpy, 2))
-                / dpx / dpy / Math.PI;
-    }
-
-    /**
      * The transversal spatial distribution of electrons in the Gaussian bunch
      *
      * @return
      */
     @Override
-    public double tSpatialDistribution(Vector r) {
+    public double tSpatialDistribution(SimpleMatrix r) {
         double K = Math.pow((r.get(0) - getShift().get(0)), 2) / getxWidth2(r.get(2) - getShift().get(2))
                 + Math.pow((r.get(1) - getShift().get(1)), 2) / getyWidth2(r.get(2) - getShift().get(2));
         return Math.exp(-K) / getxWidth(r.get(2) - getShift().get(2))
@@ -144,7 +129,7 @@ public class GaussianElectronBunch extends AbstractElectronBunch {
      * @return
      */
     @Override
-    public double lSpatialDistribution(Vector r) {
+    public double lSpatialDistribution(SimpleMatrix r) {
         return Math.exp(-Math.pow((r.get(2) - getShift().get(2)) / getLength(), 2)) / getLength() / Math.sqrt(Math.PI);
     }
 

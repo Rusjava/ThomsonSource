@@ -17,8 +17,7 @@
 package laserpulse;
 
 import electronbunch.GaussianElectronBunch;
-import org.la4j.Vector;
-import org.la4j.vector.dense.BasicVector;
+import org.ejml.simple.SimpleMatrix;
 
 /**
  *
@@ -30,7 +29,7 @@ public abstract class AbstractLaserPulse implements Cloneable {
     /**
      * hc constant, kg*m^2/s
      */
-    public static final double HC = 3.1614e-26;
+    public static final double HC = 3.1615267734966924e-26;
     /**
      * The speed of light, m/c
      */
@@ -50,7 +49,7 @@ public abstract class AbstractLaserPulse implements Cloneable {
     /**
      * Mean direction of the laser pulse
      */
-    private Vector direction;
+    private SimpleMatrix direction;
     /**
      * Laser pulse Rayleigh length, m
      */
@@ -73,8 +72,8 @@ public abstract class AbstractLaserPulse implements Cloneable {
     private double[] KA1;
     private double[] KA2;
     private double p;
-    private Vector[] A1;
-    private Vector[] A2;
+    private SimpleMatrix[] A1;
+    private SimpleMatrix[] A2;
     private double intensity; //Average laser pulse intensity
     protected double rk;
 
@@ -82,11 +81,11 @@ public abstract class AbstractLaserPulse implements Cloneable {
         this.photonenergy = 1.204 * GaussianElectronBunch.E;
         setPulseEnergy(0.1); //Setting pulse energy at 100 mJ
         this.rk = HC / photonenergy;
-        this.direction = new BasicVector(new double[]{0.0, Math.sin(0.052), Math.cos(0.052)});
+        this.direction = new SimpleMatrix(3, 1, true, new double[]{0.0, Math.sin(0.052), Math.cos(0.052)});
         this.KA1 = new double[2];
         this.KA2 = new double[2];
-        this.A1 = new Vector[]{new BasicVector(new double[]{0, 0, 0}), new BasicVector(new double[]{0, 0, 0})};
-        this.A2 = new Vector[]{new BasicVector(new double[]{0, 0, 0}), new BasicVector(new double[]{0, 0, 0})};
+        this.A1 = new SimpleMatrix[]{new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 0})};
+        this.A2 = new SimpleMatrix[]{new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}), new SimpleMatrix(3, 1, true, new double[]{0, 0, 0})};
         setAverageIntensity();
         setPolarization(ksi1, ksi2, ksi3);
     }
@@ -94,12 +93,12 @@ public abstract class AbstractLaserPulse implements Cloneable {
     @Override
     public Object clone() throws CloneNotSupportedException {
         Object tm = super.clone();
-        ((AbstractLaserPulse) tm).setDirection(new BasicVector(new double[]{this.getDirection().get(0),
+        ((AbstractLaserPulse) tm).setDirection(new SimpleMatrix(3, 1, true, new double[]{this.getDirection().get(0),
             this.getDirection().get(1), this.getDirection().get(2)}));
         ((AbstractLaserPulse) tm).KA1 = new double[]{KA1[0], KA1[1]};
         ((AbstractLaserPulse) tm).KA2 = new double[]{KA2[0], KA2[1]};
-        ((AbstractLaserPulse) tm).A1 = new Vector[]{A1[0].copy(), A1[1].copy()};
-        ((AbstractLaserPulse) tm).A2 = new Vector[]{A2[0].copy(), A2[1].copy()};
+        ((AbstractLaserPulse) tm).A1 = new SimpleMatrix[]{A1[0].copy(), A1[1].copy()};
+        ((AbstractLaserPulse) tm).A2 = new SimpleMatrix[]{A2[0].copy(), A2[1].copy()};
         return tm;
     }
 
@@ -209,8 +208,8 @@ public abstract class AbstractLaserPulse implements Cloneable {
      *
      * @return the direction
      */
-    public final Vector getDirection() {
-        return direction.copy();
+    public final SimpleMatrix getDirection() {
+        return direction;
     }
 
     /**
@@ -218,7 +217,7 @@ public abstract class AbstractLaserPulse implements Cloneable {
      *
      * @param direction the direction to set
      */
-    public void setDirection(Vector direction) {
+    public void setDirection(SimpleMatrix direction) {
         this.direction = direction;
     }
 
@@ -293,23 +292,23 @@ public abstract class AbstractLaserPulse implements Cloneable {
         //An array for polarization intensities
         double[] coef = new double[]{Math.sqrt((1 + p) / 2), Math.sqrt((1 - p) / 2)};
         //Arrays for real and imagenery parts of polarization vectors
-        Vector AA1, AA2;
-        Vector[] B;
+        SimpleMatrix AA1, AA2;
+        SimpleMatrix[] B;
         double h;
         //Auxialiry parameters
         for (int s = 0; s < 2; s++) {
             h = Math.sqrt(ksi1 * ksi1 + ksi2 * ksi2 + t[s] * t[s]);
             if (p == 0) {
                 //If unpolarized then special treatment
-                AA1 = (new BasicVector(new double[]{1, 1 - 2 * s, 0})).divide(Math.sqrt(2));
-                AA2 = new BasicVector(new double[]{0, 0, 0});
+                AA1 = (new SimpleMatrix(3, 1, true, new double[]{1, 1 - 2 * s, 0})).divide(Math.sqrt(2));
+                AA2 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
             } else {
                 if (h == 0) {
-                    AA1 = new BasicVector(new double[]{1, 0, 0});
-                    AA2 = new BasicVector(new double[]{0, 0, 0});
+                    AA1 = new SimpleMatrix(3, 1, true, new double[]{1, 0, 0});
+                    AA2 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
                 } else {
-                    AA1 = (new BasicVector(new double[]{ksi1, t[s], 0})).divide(h);
-                    AA2 = (new BasicVector(new double[]{-ksi2, 0, 0})).divide(h);
+                    AA1 = (new SimpleMatrix(3, 1, true, new double[]{ksi1, t[s], 0})).divide(h);
+                    AA2 = (new SimpleMatrix(3, 1, true, new double[]{-ksi2, 0, 0})).divide(h);
                 }
             }
             //Orthogonalizing real and imagenery parts of polarization vectors
@@ -317,11 +316,11 @@ public abstract class AbstractLaserPulse implements Cloneable {
             this.A1[s] = B[0];
             this.A2[s] = B[1];
             //Normalizing to the intensity
-            this.A1[s] = A1[s].multiply(coef[s]);
-            this.A2[s] = A2[s].multiply(coef[s]);
+            this.A1[s] = A1[s].scale(coef[s]);
+            this.A2[s] = A2[s].scale(coef[s]);
             //Intensities of orthogonal polarizations
-            this.KA1[s] = A1[s].innerProduct(A1[s]);
-            this.KA2[s] = A2[s].innerProduct(A2[s]);
+            this.KA1[s] = A1[s].dot(A1[s]);
+            this.KA2[s] = A2[s].dot(A2[s]);
         }
     }
 
@@ -340,7 +339,7 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param r
      * @return
      */
-    public abstract double tSpatialDistribution(Vector r);
+    public abstract double tSpatialDistribution(SimpleMatrix r);
 
     /**
      * The longitudinal spatial distribution of photons in the pulse
@@ -348,7 +347,7 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param r
      * @return
      */
-    public abstract double lSpatialDistribution(Vector r);
+    public abstract double lSpatialDistribution(SimpleMatrix r);
 
     /**
      * Getting an average pulse intensity
@@ -373,7 +372,7 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param r
      * @return
      */
-    public double getIntensity(Vector r) {
+    public double getIntensity(SimpleMatrix r) {
         return getPulseEnergy() * tSpatialDistribution(r) * lSpatialDistribution(r) * AbstractLaserPulse.C;
     }
 
@@ -401,15 +400,15 @@ public abstract class AbstractLaserPulse implements Cloneable {
     /**
      * @return the A1
      */
-    public Vector[] getA1() {
-        return new Vector[]{A1[0].copy(), A1[1].copy()};
+    public SimpleMatrix[] getA1() {
+        return new SimpleMatrix[]{A1[0].copy(), A1[1].copy()};
     }
 
     /**
      * @return the A2
      */
-    public Vector[] getA2() {
-        return new Vector[]{A2[0].copy(), A2[1].copy()};
+    public SimpleMatrix[] getA2() {
+        return new SimpleMatrix[]{A2[0].copy(), A2[1].copy()};
     }
 
     /**
@@ -419,26 +418,26 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param AA2 imaginary part
      * @return array of orthogonal vectors
      */
-    public Vector[] getOrthogonalPolarizationVectors(Vector AA1, Vector AA2) {
-        Vector B1 = new BasicVector(new double[]{0, 0, 0});
-        Vector B2 = new BasicVector(new double[]{0, 0, 0});
+    public SimpleMatrix[] getOrthogonalPolarizationVectors(SimpleMatrix AA1, SimpleMatrix AA2) {
+        SimpleMatrix B1 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
+        SimpleMatrix B2 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
         double c1, c2, M, a1, a2;
-        if (AA1.innerProduct(AA2) == 0) {
+        if (AA1.dot(AA2) == 0) {
             //If already orthogonal, return initial vectors
-            return new Vector[]{AA1, AA2};
+            return new SimpleMatrix[]{AA1, AA2};
         } else {
             //If not orthogonal, then making them orthogonal
-            a1 = AA1.innerProduct(AA1);
-            a2 = AA2.innerProduct(AA2);
+            a1 = AA1.dot(AA1);
+            a2 = AA2.dot(AA2);
             M = Math.abs(a1 - a2) / Math.sqrt(a1 * a1 + a2 * a2 - 2 * a1 * a2
-                    + 4 * Math.pow(AA1.innerProduct(AA2), 2));
+                    + 4 * Math.pow(AA1.dot(AA2), 2));
             c1 = Math.sqrt((1 + M) / 2);
             c2 = Math.sqrt((1 - M) / 2);
             B1.set(0, c1 * AA1.get(0) - c2 * AA2.get(0));
             B1.set(1, c1 * AA1.get(1) - c2 * AA2.get(1));
             B2.set(0, c1 * AA2.get(0) + c2 * AA1.get(0));
             B2.set(1, c1 * AA2.get(1) + c2 * AA1.get(1));
-            return new Vector[]{B1, B2};
+            return new SimpleMatrix[]{B1, B2};
         }
     }
 
@@ -449,16 +448,16 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param phase mutual phase of two polarizations
      * @return an array of polarization vectors (real and imaginary parts)
      */
-    public Vector[] getPhaseWeightedPolarizationVectors1(double phase) {
-        Vector B1 = new BasicVector(new double[]{0, 0, 0});
-        Vector B2 = new BasicVector(new double[]{0, 0, 0});
+    public SimpleMatrix[] getPhaseWeightedPolarizationVectors1(double phase) {
+        SimpleMatrix B1 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
+        SimpleMatrix B2 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
         double sn = Math.sin(phase);
         double cs = Math.cos(phase);
         //Calculating a sum of two independent polarizations with phase factors
         for (int s = 0; s < 2; s++) {
             sn *= 1 - 2 * s;
-            B1 = B1.add(A1[s].multiply(cs).subtract(A2[s].multiply(sn)));
-            B2 = B2.add(A1[s].multiply(sn).add(A2[s].multiply(cs)));
+            B1 = B1.plus(A1[s].scale(cs).minus(A2[s].scale(sn)));
+            B2 = B2.plus(A1[s].scale(sn).plus(A2[s].scale(cs)));
         }
         return getOrthogonalPolarizationVectors(B1, B2);
     }
@@ -470,14 +469,14 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param phase mutual phase of two polarizations
      * @return an array of polarization vectors (real and imaginary parts)
      */
-    public Vector[] getPhaseWeightedPolarizationVectors2(double phase) {
-        Vector B1 = new BasicVector(new double[]{0, 0, 0});
-        Vector B2 = new BasicVector(new double[]{0, 0, 0});
+    public SimpleMatrix[] getPhaseWeightedPolarizationVectors2(double phase) {
+        SimpleMatrix B1 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
+        SimpleMatrix B2 = new SimpleMatrix(3, 1, true, new double[]{0, 0, 0});
         double[] ff = new double[]{Math.cos(phase) * Math.sqrt(2), Math.sin(phase) * Math.sqrt(2)};
         //Calculating a sum of two independent polarizations with phase factors
         for (int s = 0; s < 2; s++) {
-            B1 = B1.add(A1[s].multiply(ff[s]));
-            B2 = B2.add(A2[s].multiply(ff[s]));
+            B1 = B1.plus(A1[s].scale(ff[s]));
+            B2 = B2.plus(A2[s].scale(ff[s]));
         }
         return getOrthogonalPolarizationVectors(B1, B2);
     }
@@ -488,13 +487,13 @@ public abstract class AbstractLaserPulse implements Cloneable {
      * @param r a vector in the electron coordinate system
      * @return 
      */
-    public Vector getTransformedCoordinates(Vector r) {
+    public SimpleMatrix getTransformedCoordinates(SimpleMatrix r) {
         double sn = getDirection().get(1);
         double cs = getDirection().get(2);
         //Defining new coordinates
         double x = r.get(0);
         double y = -sn * r.get(2) + cs * r.get(1);
         double z = -cs * r.get(2) - sn * r.get(1);
-        return new BasicVector(new double[]{x, y, z});
+        return new SimpleMatrix(3, 1, true, new double[]{x, y, z});
     }
 }
