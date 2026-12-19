@@ -2,3 +2,6 @@
 /build/
 /dist/
 /Compiled programs/
+/target/
+/.idea/
+/oasys2-widget/
