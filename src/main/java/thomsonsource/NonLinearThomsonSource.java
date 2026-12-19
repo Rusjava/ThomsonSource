@@ -485,7 +485,10 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         th2 = (1 - n.dot(v)) * 2;
         csphi = v.dot(lp.getDirection()); // Cosine of the angle between the laser pulse and electron bunch
         ac = lp.getPhotonEnergy() / (AbstractElectronBunch.mc2 * AbstractElectronBunch.E * 1e6);
-        koef = 2 * (1 + csphi) * lp.getPhotonEnergy() / e - th2;
+        // The scattered energy e is the n-th harmonic, so the energy-to-gamma
+        // mapping must use the fundamental energy e/ordernumber (otherwise the
+        // resonance stays at the fundamental regardless of the order number).
+        koef = 2 * (1 + csphi) * lp.getPhotonEnergy() * ordernumber / e - th2;
 
         rho = inten / sIntensity / 2;
         ac = ac / Math.sqrt(1 + rho); // Intensity normilzed values
