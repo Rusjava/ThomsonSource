@@ -44,9 +44,11 @@
                 </Menu>
                 <Menu text="Calculation">
                     <items>
-                        <MenuItem text="Brilliance..." onAction="#openBrilliance"/>
+                        <MenuItem text="Linear brilliance..." onAction="#openBrilliance"/>
+                        <MenuItem text="Non-linear brilliance..." onAction="#openBrillianceNonLinear"/>
                         <MenuItem text="Total flux..." onAction="#openGeometricFactor"/>
-                        <MenuItem text="Polarization..." onAction="#openPolarization"/>
+                        <MenuItem text="Linear polarization..." onAction="#openPolarization"/>
+                        <MenuItem text="Non-linear polarization..." onAction="#openPolarizationNonLinear"/>
                     </items>
                 </Menu>
                 <Menu text="Shadow">

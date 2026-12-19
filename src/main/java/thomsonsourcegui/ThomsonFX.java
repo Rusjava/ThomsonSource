@@ -289,6 +289,11 @@ public class ThomsonFX extends Application {
     }
 
     @FXML
+    private void openBrillianceNonLinear() {
+        openCalcBox(CalcKind.BRILLIANCE_NONLINEAR);
+    }
+
+    @FXML
     private void openGeometricFactor() {
         openCalcBox(CalcKind.GEOMETRIC_FACTOR);
     }
@@ -296,6 +301,11 @@ public class ThomsonFX extends Application {
     @FXML
     private void openPolarization() {
         openCalcBox(CalcKind.POLARIZATION);
+    }
+
+    @FXML
+    private void openPolarizationNonLinear() {
+        openCalcBox(CalcKind.POLARIZATION_NONLINEAR);
     }
 
     @FXML
@@ -494,12 +504,22 @@ public class ThomsonFX extends Application {
 
     // ---- Calculation boxes ----
 
-    private enum CalcKind { BRILLIANCE, GEOMETRIC_FACTOR, POLARIZATION }
+    private enum CalcKind { BRILLIANCE, BRILLIANCE_NONLINEAR, GEOMETRIC_FACTOR, POLARIZATION, POLARIZATION_NONLINEAR }
+
+    /** Whether the box uses the non-linear source (and an order number). */
+    private static boolean isNonLinear(CalcKind kind) {
+        return kind == CalcKind.BRILLIANCE_NONLINEAR || kind == CalcKind.POLARIZATION_NONLINEAR;
+    }
 
     private void openCalcBox(CalcKind kind) {
         Stage box = new Stage();
-        box.setTitle(calcBoxTitle(kind == CalcKind.BRILLIANCE ? "Brilliance box"
-                : kind == CalcKind.GEOMETRIC_FACTOR ? "Total flux box" : "Polarization box"));
+        box.setTitle(calcBoxTitle(switch (kind) {
+            case BRILLIANCE -> "Linear brilliance box";
+            case BRILLIANCE_NONLINEAR -> "Non-linear brilliance box";
+            case GEOMETRIC_FACTOR -> "Total flux box";
+            case POLARIZATION -> "Linear polarization box";
+            default -> "Non-linear polarization box";
+        }));
         box.setMinWidth(800);
         box.setMinHeight(500);
         CalcBox calc = new CalcBox(kind, box);
@@ -538,6 +558,8 @@ public class ThomsonFX extends Application {
         private final TextField angleField = NumericField.create(0, 0, 100);
         private final TextField azimuthField = NumericField.create(0, 0, 360);
         private final TextField energyField = NumericField.create(46, 0, 100000);
+        private final TextField orderNumberField = NumericField.create(1, 1, 10);
+        private final Label orderNumberUnit = new Label("");
         private final ComboBox<String> gfModeBox = new ComboBox<>();
         private final Label minUnit = new Label();
         private final Label maxUnit = new Label();
@@ -563,7 +585,7 @@ public class ThomsonFX extends Application {
         CalcBox(CalcKind kind, Stage stage) {
             this.kind = kind;
             this.stage = stage;
-            if (kind == CalcKind.BRILLIANCE) {
+            if (kind == CalcKind.BRILLIANCE || kind == CalcKind.BRILLIANCE_NONLINEAR) {
                 shortLabels = new String[]{"Laser-electron angle", "Delay", "Z-shift", "Beta function", "Emittance",
                     "X-emittance", "Y-emittance", "Rayleigh length", "Waist semi-width", "Energy spread",
                     "X-ray energy", "Observation angle"};
@@ -662,7 +684,7 @@ public class ThomsonFX extends Application {
          */
         private String graphTitle() {
             return switch (kind) {
-                case BRILLIANCE -> "Spectral brilliance";
+                case BRILLIANCE, BRILLIANCE_NONLINEAR -> "Spectral brilliance";
                 case GEOMETRIC_FACTOR ->
                     gfModeBox.getSelectionModel().getSelectedIndex() == 1 ? "Geometric factor" : "Total flux";
                 default -> "Polarization parameters";
@@ -674,7 +696,7 @@ public class ThomsonFX extends Application {
                 return gfModeBox.getSelectionModel().getSelectedIndex() == 1
                         ? new String[]{"Geometric factor", "Approximate geometric factor"}
                         : new String[]{"Total flux", "Approximate total flux"};
-            } else if (kind == CalcKind.POLARIZATION) {
+            } else if (kind == CalcKind.POLARIZATION || kind == CalcKind.POLARIZATION_NONLINEAR) {
                 return new String[]{"\u03BE1", "\u03BE2", "\u03BE3", "polarization degree"};
             }
             return new String[]{"Spectral brilliance"};
@@ -682,7 +704,7 @@ public class ThomsonFX extends Application {
 
         private String rangeLabel() {
             return switch (kind) {
-                case BRILLIANCE ->
+                case BRILLIANCE, BRILLIANCE_NONLINEAR ->
                     "mm\u207B\u00B2\u00B7mrad\u207B\u00B2\u00B7s\u207B\u00B9\u00B70.1%\u00B710\u00B9\u2070";
                 case GEOMETRIC_FACTOR ->
                     gfModeBox.getSelectionModel().getSelectedIndex() == 1 ? " " : "ph/s\u00B710\u00B9\u00B2";
@@ -733,6 +755,11 @@ public class ThomsonFX extends Application {
                 obs.add(new Label("Energy"), 0, 1);
                 obs.add(energyField, 1, 1);
                 obs.add(energyUnit, 2, 1);
+                if (isNonLinear(kind)) {
+                    obs.add(new Label("Order number"), 3, 1);
+                    obs.add(orderNumberField, 4, 1);
+                    obs.add(orderNumberUnit, 5, 1);
+                }
                 param.add(obs, 2, 0, 1, 2);
             }
 
@@ -776,10 +803,15 @@ public class ThomsonFX extends Application {
             // not been clicked since they were changed.
             applyParameters();
             try {
-                clone = (AbstractThomsonSource) tsource.clone();
+                clone = isNonLinear(kind)
+                        ? (NonLinearThomsonSource) tsource.clone()
+                        : (LinearThomsonSource) tsourcelinear.clone();
             } catch (CloneNotSupportedException ex) {
                 Logger.getLogger(ThomsonFX.class.getName()).log(Level.SEVERE, null, ex);
                 return;
+            }
+            if (isNonLinear(kind)) {
+                ((NonLinearThomsonSource) clone).setOrdernumber((int) NumericField.read(orderNumberField, 1, 10, 1));
             }
             clone.seteSpread(spreadCheck.isSelected());
             final int index = paramBox.getSelectionModel().getSelectedIndex();
@@ -798,13 +830,13 @@ public class ThomsonFX extends Application {
                     double offset = min;
                     List<Function<Double, Double>> func = new ArrayList<>();
                     switch (kind) {
-                        case BRILLIANCE ->
+                        case BRILLIANCE, BRILLIANCE_NONLINEAR ->
                             func.add(xp -> brilliance(xp, index, angle, azimuth, energy, clone));
                         case GEOMETRIC_FACTOR -> {
                             func.add(xp -> geometricFactor(xp, index, gfMode, clone));
                             func.add(xp -> approxGeometricFactor(xp, index, gfMode, clone));
                         }
-                        case POLARIZATION -> {
+                        case POLARIZATION, POLARIZATION_NONLINEAR -> {
                             final double[] rescash = new double[]{1, 0, 0, 0};
                             final double[] xpcash = new double[]{-1};
                             for (int i = 0; i < AbstractThomsonSource.NUMBER_OF_POL_PARAM; i++) {
@@ -970,10 +1002,20 @@ public class ThomsonFX extends Application {
         if (xpcash[0] != xp) {
             double[] res;
             try {
-                res = ts.directionFrequencyPolarization(
-                        new SimpleMatrix(3, 1, true, new double[]{
-                            Math.sin(ang) * Math.cos(phi), Math.sin(ang) * Math.sin(phi), Math.cos(ang)}),
-                        new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}), null, e);
+                SimpleMatrix n = new SimpleMatrix(3, 1, true, new double[]{
+                    Math.sin(ang) * Math.cos(phi), Math.sin(ang) * Math.sin(phi), Math.cos(ang)});
+                SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0, 0, 1});
+                if (ts instanceof NonLinearThomsonSource) {
+                    // Non-linear polarization depends on the intensity, so the
+                    // position-averaged (brilliance) form must be used.
+                    res = new double[AbstractThomsonSource.NUMBER_OF_POL_PARAM];
+                    for (int i = 0; i < AbstractThomsonSource.NUMBER_OF_POL_PARAM; i++) {
+                        res[i] = ts.directionFrequencyPolarizationBrilliance(
+                                new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}), n, v, e, i);
+                    }
+                } else {
+                    res = ts.directionFrequencyPolarization(n, v, null, e);
+                }
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return stokesComponent(rescash, component);

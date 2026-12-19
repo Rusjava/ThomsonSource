@@ -123,13 +123,6 @@
             <artifactId>ejml-simple</artifactId>
             <version>${ejml.version}</version>
         </dependency>
-        <!-- Temporary: the legacy la4j matrix library, until the physics/GUI
-             sources are migrated to EJML. -->
-        <dependency>
-            <groupId>org.la4j</groupId>
-            <artifactId>la4j</artifactId>
-            <version>0.6.0</version>
-        </dependency>
         <dependency>
             <groupId>com.lpi</groupId>
             <artifactId>ShadowFileConverter</artifactId>
@@ -144,11 +137,6 @@
                     <artifactId>python-community</artifactId>
                 </exclusion>
             </exclusions>
-        </dependency>
-        <dependency>
-            <groupId>com.lpi</groupId>
-            <artifactId>TextUtilities</artifactId>
-            <version>1.1</version>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
