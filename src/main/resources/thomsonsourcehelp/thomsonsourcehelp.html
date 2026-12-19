@@ -1,6 +1,6 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2//EN">
 <!--
-Copyright (C) 2015 Ruslan Feshchenko
+Copyright (C) 2026 Ruslan Feshchenko
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -15,109 +15,156 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-version: 2.0
+version: 3.1
 -->
 <html lang="en">
-   <head> 
-        <meta http-equiv="content-type" content="text/html; charset=UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="thomsonsourcehelp.css" type="text/css" rel="stylesheet">
-        <title>TSourceNX application user guide</title>
-  </head>
-  <body>
+<head>
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8">
+    <title>TSourceXG user guide</title>
+    <link href="thomsonsourcehelp.css" type="text/css" rel="stylesheet">
+</head>
+<body>
+    <h1>TSourceXG user guide</h1>
+
     <div class="intro">
-        <h1>TSourceNXE application user guide</h1>
-        <p>The TSourceNXE application is intended as a tool to make fast estimates of the main Thompson source parameters such as:
-	the total photon flux, the X-ray photon flux in the given direction and spectral brilliance and polarization in a given direction.</p>
-    
-        <p>The application consists of the main window, where one can specify the parameters of the Thompson source as well as plot
-	photon flux, photon energy in the form of 2D color plots and 1D line plots, and three calculation boxes where one can obtain 
-        and plot estimates of the spectral brilliance, geometric factor or full flux and polarization parameters in the specified direction and at the 
-        specified energy as function of a number of parameters.</p>
-    
-	<p>The parameters from the main window can be saved to the file and loaded from the file. The plots from the calculation boxes 
-	can be saved to a file as well.</p>
+        <p>TSourceXG provides fast estimates of a Thomson laser-electron X-ray source: the
+        total photon flux, the X-ray flux, the spectral brilliance and the polarization in a
+        given direction. It also generates ray sets for use with the SHADOW ray-tracing code.</p>
+        <p>The main window sets the source parameters and plots the photon flux and energy.
+        Three calculation boxes plot the spectral brilliance, the total flux (or geometric
+        factor) and the polarization as a function of a chosen parameter.</p>
+        <p>The source parameters can be saved to a file and loaded back, and the plots produced
+        by the calculation boxes can be saved to a file as well.</p>
     </div>
+
+    <div class="toc">
+        <h2>Contents</h2>
+        <ul>
+            <li><a href="#parameters">Parameters</a></li>
+            <li><a href="#graphs">Graphs</a></li>
+            <li><a href="#file">File menu</a></li>
+            <li><a href="#calculation">Calculation menu</a></li>
+            <li><a href="#shadow">Shadow menu</a></li>
+            <li><a href="#options">Options menu</a></li>
+            <li><a href="#help">Help menu</a></li>
+        </ul>
+    </div>
+
     <div class="content">
-	<h2>Parameters</h2>
-	<h3>Electron bunch parameters</h3>
-	<ul>
-    	<li>Electron energy &ndash; the average energy of the electrons, MeV</li>
-    	<li>Charge &ndash; the electric charge of the bunch, nQ</li>
-		<li>Spread &ndash; the relative energy spread of the electrons in %</li>
-		<li>Length &ndash; the length of the electron bunch, ps</li>
-		<li>X-emittance &ndash; the emittance of the bunch in x direction, mm&times;mrad</li>
-                <li>Y-emittance &ndash; the emittance of the bunch in y direction, mm&times;mrad</li>
-		<li>Beta x &ndash; the beta function at the point of interaction in the x direction, mm</li>
-		<li>Beta y &ndash; the beta function at the point of interaction in the y direction, mm</li>
-	</ul> 
-	
-	<h3>Laser pulse parameters</h3>
-	<ul>
-    	<li>Photon energy &ndash; the average energy of the photons, eV</li>
-    	<li>Pulse energy &ndash; the energy of the laser pulse, mJ</li>
-		<li>Length &ndash; the length of the laser pulse, ps</li>
-		<li>Rayleigh length &ndash; the Rayleigh length of the laser pulse, mm</li>
-		<li>Pulse frequency &ndash; the number of laser pulses per second, Hz</li>
-		<li>Delay &ndash; the temporal delay of the laser pulse relative to the electron bunch, ps</li>
-	</ul> 
-	
-	<h3>Relative position</h3>
-	<ul>
-    	<li>X-shift &ndash; the spatial shift of the electron bunch relative to the laser pulse in x direction, mm</li>
-    	<li>Y-shift &ndash; the spatial shift of the electron bunch relative to the laser pulse in y direction, mm</li>
-		<li>Z-shift &ndash; the spatial shift of the electron bunch relative to the laser pulse in z direction, mm</li>
-		<li>Angle &ndash; the angle between direction of the electron bunch and the laser pulse, mrad. Rotation is thought to occur about x-axis</li>
-	</ul> 
-	
-	<h2>Graphs</h2>
-	<h3>X-ray flux tab</h3>
-	<p>The left color plot shows the X-ray photon flux (in mm<sup>&minus;2</sup>&times;s<sup>&minus;1</sup>) as a function of the X-ray photon direction relative
-	 to the direction of the electron bunch. The right color plot shows the X-ray photon spectral flux (in mm<sup>&minus;2</sup>&times;s<sup>&minus;1</sup>&times;0.1%)
-	 as a function of observation angle and energy at the angular position corresponding to the slider position below the left plot.</p>
-	 
-	<h3>X-ray energy tab</h3>
-	<p>The left color plot shows the X-ray photon energy (in keV) as a function of the X-ray photon direction relative to the direction of the electron bunch.
-	 The right plot shows the cross-section of X-ray photon energy (in keV) at the angular position corresponding to the slider position below 
-	 the left plot.</p>
-        
+        <h2><a name="parameters">Parameters</a></h2>
+
+        <h3>Electron bunch</h3>
+        <ul>
+            <li><strong>Electron energy</strong> &ndash; the average electron energy, MeV.</li>
+            <li><strong>Charge</strong> &ndash; the electric charge of the bunch, nC.</li>
+            <li><strong>Spread</strong> &ndash; the relative energy spread of the electrons.</li>
+            <li><strong>Length</strong> &ndash; the length of the electron bunch, ps.</li>
+            <li><strong>X-emittance</strong> &ndash; the bunch emittance in the x direction, mm&times;mrad.</li>
+            <li><strong>Y-emittance</strong> &ndash; the bunch emittance in the y direction, mm&times;mrad.</li>
+            <li><strong>Beta x</strong> &ndash; the beta function in the x direction at the interaction point, mm.</li>
+            <li><strong>Beta y</strong> &ndash; the beta function in the y direction at the interaction point, mm.</li>
+        </ul>
+
+        <h3>Laser pulse</h3>
+        <ul>
+            <li><strong>Photon energy</strong> &ndash; the average photon energy, eV.</li>
+            <li><strong>Pulse energy</strong> &ndash; the laser pulse energy, mJ.</li>
+            <li><strong>Length</strong> &ndash; the laser pulse length, ps.</li>
+            <li><strong>Rayleigh length</strong> &ndash; the Rayleigh length of the laser pulse, mm.</li>
+            <li><strong>Pulse frequency</strong> &ndash; the number of laser pulses per second, Hz.</li>
+            <li><strong>Delay</strong> &ndash; the time delay of the laser pulse relative to the electron bunch, ps.</li>
+        </ul>
+
+        <h3>Relative position</h3>
+        <ul>
+            <li><strong>X-shift</strong> &ndash; the shift of the electron bunch relative to the laser pulse in the x direction, mm.</li>
+            <li><strong>Y-shift</strong> &ndash; the shift of the electron bunch relative to the laser pulse in the y direction, mm.</li>
+            <li><strong>Z-shift</strong> &ndash; the shift of the electron bunch relative to the laser pulse in the z direction, mm.</li>
+            <li><strong>Angle</strong> &ndash; the angle between the electron bunch and the laser pulse, mrad. The rotation is about the x-axis.</li>
+        </ul>
+
+        <h2><a name="graphs">Graphs</a></h2>
+
+        <h3>X-ray flux tab</h3>
+        <p>The left color plot shows the X-ray photon flux (in mm<sup>-2</sup>&times;s<sup>-1</sup>)
+        as a function of the photon direction relative to the electron bunch direction. The right
+        color plot shows the spectral flux (in mm<sup>-2</sup>&times;s<sup>-1</sup>&times;0.1%) as a
+        function of the observation angle and energy at the angle selected by the slider below the
+        left plot.</p>
+
+        <h3>X-ray energy tab</h3>
+        <p>The left color plot shows the X-ray photon energy (in keV) as a function of the photon
+        direction. The right plot shows the energy cross-section at the angle selected by the slider.</p>
+
         <h3>Status bar</h3>
-        <p>The status bar below the graphs shows the total photon flux in the 4&pi; solid angle
-            and the flux within the solid angle limited by the maximal angle &theta;.</p>
-	 
-	 <h2>File menu</h2>
-	 <p>This menu allows one to save (<em>File</em> -> <em>Save parameters</em>) the source parameters from the main window to a file and load (<em>File</em> 
-	 -> <em>Load parameters</em>) them from a file.</p>
-	 
-	<h2>Calculation menu</h2>
-	<p>The <em>Calculation</em> menu provides access to the five calculations boxes: for the spectral brilliance of the unpolarized 
-        X-ray radiation in the linear and non-linear cases, 
-	exact and approximate geometric factor (or exact and approximate full photon flux) and radiation polarization parameters (the three 
-        Stocks parameters and degree of polarization) for the linear and non-linear cases. These quantities are calculated by pressing <em>Calculate</em> button and can be plotted 
-        as a function of a number of parameters, which can be chosen from a drop-down box. The desirable parameter range can be entered using 
-        two text fields. Other Thompson source parameters are taken from the main window of the program. The results of calculations can be saved
-        as a text file using <em>Save</em> button.</p>
-	
-	<p>The brilliance calculation and polarization boxes also allow one to choose whether the transversal velocity spread of the electrons is
-            taken into account. The observation angle and X-ray energy may be also specified if necessary.</p>
-	
-	<h2>Shadow menu</h2>
-	<p>The <em>Shadow</em> menu allows one to generate a set of rays for the use as an X-ray source in Shadow ray-tracing software. 
-	To choose the number of generated rays, the angular and energy ranges use <em>Shadow</em> -> <em>Parameters...</em> dialog. The ray 
-        set is saved in binary Shadow format. The <em>Shadow</em> -> <em>Polarization...</em> dialog allows one to specify the polarization of 
-        the generated rays by choosing between three pre-specified options (unpolarized, linear or circular) or by allowing the program to calculate the polarization using laser 
-        radiation polarization parameters and other parameters of the Thomson source. A converter application from binary to text format and from 
-        text to binary format can be launched from the <em>Shadow</em> as well.</p>
-	
-	<h2>Option menu</h2>
-	<p>Option menu provides access to additional graph parameters via <em>Options</em> -> <em>Laser polarization...</em> (Stocks 
-            parameters of the incoming laser radiation), <em>Options</em> -> <em>Graph parameters...</em> and to the numerical integration 
-            precision, the shift factor used in the angular integration of brilliance and polarization calculations, the number of used threads and 
-            the number of points in Monte-Carlo calculation of the geometric factor as well as in the Monte-Carlo averaging over directions of electron movements via 
-            <em>Options</em> -> <em>Numerical parameters</em>. 
-            <em>Options</em> -> <em>Velocity spread</em> checkbox specifies whether the transversal
-            velocity spread is taken into account in the main window calculations as well as while generating a set of rays for Shadow.</p>
-            <em>Options</em> -> <em>Monte-Carlo</em> &ndash; specifies whether the averaging over directions of electron movements is done with the Monte-Carlo method.</p>
+        <p>The status bar below the graphs shows the total photon flux in the 4&pi; solid angle and
+        the flux within the solid angle limited by the maximal angle &theta;.</p>
+
+        <h2><a name="file">File menu</a></h2>
+        <ul>
+            <li><strong>Save parameters</strong> &ndash; saves the source parameters to a file.</li>
+            <li><strong>Load parameters</strong> &ndash; loads the source parameters from a file.</li>
+            <li><strong>Exit</strong> &ndash; closes the application.</li>
+        </ul>
+
+        <h2><a name="calculation">Calculation menu</a></h2>
+        <p>The <em>Calculation</em> menu provides access to three calculation boxes: the spectral
+        brilliance, the exact and approximate total flux (or geometric factor), and the radiation
+        polarization (the three Stokes parameters and the degree of polarization).</p>
+        <p>Each quantity is calculated by pressing the <strong>Calculate</strong> button and is
+        plotted as a function of a parameter chosen from a drop-down box. The desired parameter range
+        is entered using two text fields; the other source parameters are taken from the main window.
+        The result can be saved to a file with the <strong>Save</strong> button.</p>
+        <p>The brilliance and polarization boxes also let you choose whether the transverse velocity
+        spread of the electrons is taken into account. The observation angle, the azimuthal angle of
+        the observation direction and the X-ray energy can be specified as well. The azimuthal angle
+        is measured in degrees around the electron-beam direction; at zero the observation direction
+        lies in the x-z plane. The polarization Stokes parameters are given in the observer's frame,
+        that is relative to the scattering plane defined by the electron-beam direction and the
+        observation direction.</p>
+        <p>The calculation boxes are separate windows; they are closed automatically when the main
+        window is closed.</p>
+
+        <h2><a name="shadow">Shadow menu</a></h2>
+        <p>The <em>Shadow</em> menu generates a set of rays for use as an X-ray source in the SHADOW
+        ray-tracing software. <strong>Shadow &gt; Source generation...</strong> opens a box where the
+        output format is chosen: the binary <strong>Shadow3</strong> format or the HDF5
+        <strong>Shadow4</strong> format. Pressing <strong>Start</strong> asks for the destination file
+        and begins the generation; the button becomes <strong>Stop</strong>, which cancels it. When the
+        generation finishes, the button returns to <strong>Start</strong> and the flux is reported.</p>
+        <p>The number of rays and the angular and energy ranges are set in the
+        <strong>Shadow &gt; Parameters...</strong> dialog.</p>
+
+        <h2><a name="options">Options menu</a></h2>
+        <p>The <em>Options</em> menu provides access to additional graphical and numerical
+        parameters:</p>
+        <ul>
+            <li><strong>Laser polarization...</strong> &ndash; the Stokes parameters of the laser radiation.</li>
+            <li><strong>Graph parameters...</strong> &ndash; additional graph parameters.</li>
+            <li><strong>Numerical parameters...</strong> &ndash; the number of points in the Monte-Carlo
+            calculation of the geometric factor and in the averaging over electron directions, the
+            numerical integration precision and the number of threads. The deterministic integration
+            uses an adaptive Gauss-Legendre scheme, and the Monte-Carlo averaging uses a low-discrepancy
+            (Sobol) sequence, so both are fast and smooth.</li>
+            <li><strong>Velocity spread</strong> &ndash; whether the transverse velocity spread is taken
+            into account in the main-window calculations and when generating rays for SHADOW.</li>
+            <li><strong>Monte-Carlo</strong> &ndash; whether the averaging over electron directions is
+            done with the Monte-Carlo method rather than by direct (deterministic) integration. The
+            Monte-Carlo method uses a low-discrepancy sequence, so its results are smooth and reproducible.</li>
+            <li><strong>Compton</strong> &ndash; whether the Compton cross-sections are used.</li>
+            <li><strong>Theme</strong> &ndash; switches between the light and dark appearance of the
+            application (the window controls and the charts).</li>
+        </ul>
+
+        <h2><a name="help">Help menu</a></h2>
+        <ul>
+            <li><strong>Help topics</strong> &ndash; opens this guide.</li>
+            <li><strong>About</strong> &ndash; shows the version and build information.</li>
+        </ul>
     </div>
-  </body>
+
+    <div class="footer">
+        <p>TSourceXG &ndash; Thomson source simulations</p>
+    </div>
+</body>
 </html>

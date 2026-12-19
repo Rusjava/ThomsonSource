@@ -1,5 +1,5 @@
 /*
-Copyright (C) 2015 Ruslan Feshchenko
+Copyright (C) 2026 Ruslan Feshchenko
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -14,48 +14,73 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-version: 1.0
+version: 3.1
 */
 
-.header {
+body {
+    font-family: Dialog, sans-serif;
+    font-size: 11pt;
+    color: #222222;
+}
+
+h1 {
+    font-size: 14pt;
+    color: #0b3d66;
     text-align: center;
-    text-decoration: underline;
+    margin-bottom: 6px;
+}
+
+h2 {
+    font-size: 12pt;
+    color: #0b3d66;
+    margin-top: 14px;
+    margin-bottom: 4px;
+}
+
+h3 {
+    font-size: 11pt;
+    color: #333333;
+    margin-top: 8px;
+    margin-bottom: 2px;
 }
 
 .intro {
-    border-style: ridge;
-    border-width: 2px;
-    border-color: blue;
-    padding: 10px;
-    padding-top: 0px;
+    background-color: #eef3fa;
+    border: 1px solid #9db4d0;
+    padding: 8px;
     margin-bottom: 10px;
-    background-color: aqua;
 }
 
-.footer {
-    border-top-style: solid;
-    border-width: 2px;
-    border-color: blue;
-    text-align: center;
-    padding-top: 10px;
-    margin-top: 10px;
-    background-color: yellow;
+.toc {
+    background-color: #f5f5f5;
+    border: 1px solid #c0c0c0;
+    padding: 8px;
+    margin-bottom: 10px;
 }
 
 .content {
-    border-style: ridge;
-    border-color: gray;
-    border-width: 2px;
-    padding: 10px;
-    background-color: orange;
+    border: 1px solid #c0c0c0;
+    padding: 8px;
 }
 
-.content h2 {
-    padding-top: 0px;
-    text-decoration: underline;
+.footer {
+    border-top: 1px solid #c0c0c0;
+    text-align: center;
+    padding-top: 6px;
+    margin-top: 10px;
+    color: #666666;
+    font-size: 9pt;
+}
+
+a {
+    color: #0b3d66;
+    text-decoration: none;
 }
 
 em {
-    color: blue;
+    color: #0b3d66;
 }
 
+li {
+    margin-bottom: 2px;
+}

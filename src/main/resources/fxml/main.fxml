@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckMenuItem?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Menu?>
+<?import javafx.scene.control.MenuBar?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.ProgressBar?>
+<?import javafx.scene.control.RadioMenuItem?>
+<?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.Slider?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.TitledPane?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import org.jfree.chart.fx.ChartViewer?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21.0.2" xmlns:fx="http://javafx.com/fxml/1"
+            prefWidth="1000" prefHeight="700">
+    <fx:define>
+        <ToggleGroup fx:id="themeGroup"/>
+    </fx:define>
+    <padding>
+        <Insets top="10" right="10" bottom="10" left="10"/>
+    </padding>
+    <top>
+        <MenuBar>
+            <menus>
+                <Menu text="File">
+                    <items>
+                        <MenuItem text="Save parameters" onAction="#saveParameters"/>
+                        <MenuItem text="Load parameters" onAction="#loadParameters"/>
+                        <SeparatorMenuItem/>
+                        <MenuItem text="Exit" onAction="#exit"/>
+                    </items>
+                </Menu>
+                <Menu text="Calculation">
+                    <items>
+                        <MenuItem text="Brilliance..." onAction="#openBrilliance"/>
+                        <MenuItem text="Total flux..." onAction="#openGeometricFactor"/>
+                        <MenuItem text="Polarization..." onAction="#openPolarization"/>
+                    </items>
+                </Menu>
+                <Menu text="Shadow">
+                    <items>
+                        <MenuItem text="Source generation..." onAction="#generateRays"/>
+                        <MenuItem text="Parameters..." onAction="#showRayParameters"/>
+                    </items>
+                </Menu>
+                <Menu text="Options">
+                    <items>
+                        <MenuItem text="Laser polarization..." onAction="#showLaserPolarization"/>
+                        <MenuItem text="Graph parameters..." onAction="#showGraphParameters"/>
+                        <MenuItem text="Numerical parameters..." onAction="#showNumericalParameters"/>
+                        <Menu text="Theme">
+                            <items>
+                                <RadioMenuItem text="Light" toggleGroup="$themeGroup" selected="true"
+                                               onAction="#onLightTheme"/>
+                                <RadioMenuItem text="Dark" toggleGroup="$themeGroup"
+                                               onAction="#onDarkTheme"/>
+                            </items>
+                        </Menu>
+                        <SeparatorMenuItem/>
+                        <CheckMenuItem fx:id="spreadCheckItem" text="Velocity spread" selected="false"
+                                       onAction="#onSpreadChanged"/>
+                        <CheckMenuItem fx:id="monteCarloCheckItem" text="Monte-Carlo" selected="true"
+                                       onAction="#onMonteCarloChanged"/>
+                    </items>
+                </Menu>
+                <Menu text="Help">
+                    <items>
+                        <MenuItem text="Help topics..." onAction="#showHelp"/>
+                        <MenuItem text="About..." onAction="#showAbout"/>
+                    </items>
+                </Menu>
+            </menus>
+        </MenuBar>
+    </top>
+
+    <center>
+        <VBox spacing="6">
+            <HBox spacing="8" alignment="TOP_LEFT">
+                <TitledPane text="Electron bunch" animated="true" expanded="false">
+                    <content>
+                        <GridPane hgap="4" vgap="2">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="130"/>
+                                <ColumnConstraints prefWidth="80"/>
+                            </columnConstraints>
+                            <Label text="Energy, MeV" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <TextField fx:id="energyField" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                            <Label text="Charge, nC" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                            <TextField fx:id="chargeField" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                            <Label text="Gamma-spread" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                            <TextField fx:id="spreadField" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                            <Label text="Length, ps" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+                            <TextField fx:id="elengthField" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+                            <Label text="X-emittance, mm*mrad" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
+                            <TextField fx:id="eemitxField" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
+                            <Label text="Beta x, mm" GridPane.rowIndex="5" GridPane.columnIndex="0"/>
+                            <TextField fx:id="ebetaxField" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
+                            <Label text="Y-emittance, mm*mrad" GridPane.rowIndex="6" GridPane.columnIndex="0"/>
+                            <TextField fx:id="eemityField" GridPane.rowIndex="6" GridPane.columnIndex="1"/>
+                            <Label text="Beta y, mm" GridPane.rowIndex="7" GridPane.columnIndex="0"/>
+                            <TextField fx:id="ebetayField" GridPane.rowIndex="7" GridPane.columnIndex="1"/>
+                        </GridPane>
+                    </content>
+                </TitledPane>
+                <TitledPane text="Laser pulse" animated="true" expanded="false">
+                    <content>
+                        <GridPane hgap="4" vgap="2">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="130"/>
+                                <ColumnConstraints prefWidth="80"/>
+                            </columnConstraints>
+                            <Label text="Photon energy, eV" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <TextField fx:id="phenergyField" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                            <Label text="Pulse energy, mJ" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                            <TextField fx:id="pulseenergyField" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                            <Label text="Length, ps" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                            <TextField fx:id="pulselengthField" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                            <Label text="Rayleigh length, mm" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+                            <TextField fx:id="pulserelField" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+                            <Label text="Pulse frequency, Hz" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
+                            <TextField fx:id="pulsefreqField" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
+                            <Label text="Delay, ps" GridPane.rowIndex="5" GridPane.columnIndex="0"/>
+                            <TextField fx:id="pulsedelayField" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
+                        </GridPane>
+                    </content>
+                </TitledPane>
+                <TitledPane text="Relative position" animated="true" expanded="false">
+                    <content>
+                        <GridPane hgap="4" vgap="2">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="130"/>
+                                <ColumnConstraints prefWidth="80"/>
+                            </columnConstraints>
+                            <Label text="X-shift, mm" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                            <TextField fx:id="eshiftxField" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                            <Label text="Y-shift, mm" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                            <TextField fx:id="eshiftyField" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                            <Label text="Z-shift, mm" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                            <TextField fx:id="eshiftzField" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                            <Label text="Angle, mrad" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+                            <TextField fx:id="pulseangleField" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+                        </GridPane>
+                    </content>
+                </TitledPane>
+            </HBox>
+
+            <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+                <tabs>
+                    <Tab text="Flux">
+                        <content>
+                            <BorderPane>
+                                <center>
+                                    <HBox spacing="4">
+                                        <HBox HBox.hgrow="ALWAYS">
+                                            <ChartViewer fx:id="fluxViewer" minWidth="200" minHeight="200"
+                                                         maxWidth="Infinity" maxHeight="Infinity" HBox.hgrow="ALWAYS"/>
+                                            <ChartViewer fx:id="fluxColorBar" minWidth="80" prefWidth="120" maxWidth="160"
+                                                         maxHeight="Infinity"/>
+                                        </HBox>
+                                        <HBox HBox.hgrow="ALWAYS">
+                                            <ChartViewer fx:id="fluxCrossViewer" minWidth="200" minHeight="200"
+                                                         maxWidth="Infinity" maxHeight="Infinity" HBox.hgrow="ALWAYS"/>
+                                            <ChartViewer fx:id="fluxCrossColorBar" minWidth="80" prefWidth="120" maxWidth="160"
+                                                         maxHeight="Infinity"/>
+                                        </HBox>
+                                    </HBox>
+                                </center>
+                            </BorderPane>
+                        </content>
+                    </Tab>
+                    <Tab text="Energy">
+                        <content>
+                            <BorderPane>
+                                <top>
+                                    <Label fx:id="energyTitle" text="X-ray photon energy"/>
+                                </top>
+                                <center>
+                                    <HBox spacing="4">
+                                        <HBox HBox.hgrow="ALWAYS">
+                                            <ChartViewer fx:id="energyViewer" minWidth="200" minHeight="200"
+                                                         maxWidth="Infinity" maxHeight="Infinity" HBox.hgrow="ALWAYS"/>
+                                            <ChartViewer fx:id="energyColorBar" minWidth="80" prefWidth="120" maxWidth="160"
+                                                         maxHeight="Infinity"/>
+                                        </HBox>
+                                        <ChartViewer fx:id="energyCrossViewer" minWidth="200" minHeight="200"
+                                                     maxWidth="Infinity" maxHeight="Infinity" HBox.hgrow="ALWAYS"/>
+                                    </HBox>
+                                </center>
+                            </BorderPane>
+                        </content>
+                    </Tab>
+                </tabs>
+            </TabPane>
+
+            <VBox spacing="4">
+                <Slider fx:id="pickupSlider" min="0" max="100" value="50" blockIncrement="1"/>
+                <HBox spacing="8">
+                    <Label fx:id="totalFluxLabel" text="Total flux:"/>
+                    <Label fx:id="totalFluxAngleLabel" text="Within limits: "/>
+                </HBox>
+            </VBox>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox spacing="8" alignment="CENTER_LEFT">
+            <Button fx:id="startButton" text="Start" onAction="#toggleComputation"/>
+            <ProgressBar fx:id="mainProgressBar" progress="0" HBox.hgrow="ALWAYS"/>
+        </HBox>
+    </bottom>
+</BorderPane>

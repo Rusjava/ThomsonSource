@@ -1,0 +1,96 @@
+/*
+ * Copyright (C) 2026 Ruslan Feshchenko
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Dark theme for TSourceXG. Overrides the Modena looked-up colours so that all
+ * controls switch to a dark appearance.
+ */
+
+.root {
+    -fx-base: #3c3f41;
+    -fx-background: #2b2b2b;
+
+    -fx-color: derive(-fx-base, 15%);
+
+    -fx-control-inner-background: #3c3f41;
+    -fx-control-inner-background-alt: derive(-fx-control-inner-background, -10%);
+
+    -fx-light-text-color: #e6e6e6;
+    -fx-mid-text-color: #999999;
+    -fx-dark-text-color: #222222;
+
+    -fx-accent: #4b6eaf;
+    -fx-focus-color: #4b6eaf;
+    -fx-faint-focus-color: #4b6eaf22;
+}
+
+.menu-bar {
+    -fx-background-color: #313335;
+}
+
+.menu-bar .label {
+    -fx-text-fill: #e6e6e6;
+}
+
+.context-menu {
+    -fx-background-color: #3c3f41;
+}
+
+.menu-item .label {
+    -fx-text-fill: #e6e6e6;
+}
+
+.menu-item:focused {
+    -fx-background-color: #4b6eaf;
+}
+
+.tooltip {
+    -fx-background-color: #313335;
+    -fx-text-fill: #e6e6e6;
+}
+
+.titled-pane > .title {
+    -fx-background-color: #313335;
+}
+
+.titled-pane > .title > .text {
+    -fx-fill: #e6e6e6;
+}
+
+.tab-header-area .tab-header-background {
+    -fx-background-color: #313335;
+}
+
+.tab-pane .tab {
+    -fx-background-color: #3c3f41;
+}
+
+.tab-pane .tab .tab-label {
+    -fx-text-fill: #e6e6e6;
+}
+
+.tab-pane .tab:selected {
+    -fx-background-color: #2b2b2b;
+}
+
+.label {
+    -fx-text-fill: #e6e6e6;
+}
+
+.text-field {
+    -fx-text-fill: #e6e6e6;
+}
