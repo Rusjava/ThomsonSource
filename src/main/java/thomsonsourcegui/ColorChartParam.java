@@ -61,7 +61,18 @@ public abstract class ColorChartParam {
                 this.udata[j][p] = func(x, y);
             }
         }
-        this.umax = this.udata[xsize / 2][ysize / 2];
+        // The colour scale is normalised to the maximum over the whole grid
+        // (as in the original non-linear GUI), not the on-axis value: for even
+        // harmonics the on-axis intensity is a null, so using the centre would
+        // clip the bright off-axis lobes.
+        this.umax = 0;
+        for (int j = 0; j < xsize; j++) {
+            for (int p = 0; p < ysize; p++) {
+                if (this.udata[j][p] > this.umax) {
+                    this.umax = this.udata[j][p];
+                }
+            }
+        }
         this.xoffset = xoffset;
         this.yoffset = yoffset;
         this.xstep = xstep;
