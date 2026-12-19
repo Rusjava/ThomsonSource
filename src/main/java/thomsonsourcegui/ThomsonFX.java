@@ -18,6 +18,7 @@ package thomsonsourcegui;
 
 import electronbunch.GaussianElectronBunch;
 import laserpulse.GaussianLaserPulse;
+import thomsonsource.AbstractThomsonSource;
 import thomsonsource.LinearThomsonSource;
 import thomsonsource.NonLinearThomsonSource;
 import java.awt.Dimension;
@@ -114,7 +115,12 @@ public class ThomsonFX extends Application {
             SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 1.0});
             SimpleMatrix n = new SimpleMatrix(3, 1, true, new double[]{hoffset * 1e-3, theta * 1e-3, 1.0});
             n = n.divide(n.normF());
-            return 1e-9 * 1e-7 * tsource.getGeometricFactor() * tsource.directionFrequencyFlux(n, v, null, e * GaussianElectronBunch.E);
+            try {
+                return 1e-9 * 1e-7 * tsource.getGeometricFactor() * tsource.directionFrequencyFlux(n, v, null, e * GaussianElectronBunch.E);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return 0;
+            }
         }
     };
     private final ColorChartParam xenergydata = new ColorChartParam() {
@@ -444,7 +450,7 @@ public class ThomsonFX extends Application {
                     + new DecimalFormat("##.#####").format(tsource.getLinearTotalFlux() * tsource.getGeometricFactor() * 1e-10)
                     + "\u00B710\u00B9\u2070\u00B7ph\u00B7s\u207B\u00B9");
             totalFluxAngleLabel.setText("Within limits: "
-                    + new DecimalFormat("##.#####").format(tsource.calculateAngleTotalFlux(Math.max(xsize * xstep, ysize * ystep) * 1e-3 / 2) * 1e-10)
+                    + new DecimalFormat("##.#####").format(tsource.calculateAngleLinearTotalFlux(Math.max(xsize * xstep, ysize * ystep) * 1e-3 / 2) * 1e-10)
                     + "\u00B710\u00B9\u2070\u00B7ph\u00B7s\u207B\u00B9");
             finishMainTask();
         });
@@ -960,11 +966,16 @@ public class ThomsonFX extends Application {
             ts.calculateLinearTotalFlux();
         }
         double factor = (index == 0 || index == 1) ? 1e-15 * normfactor : normfactor;
-        return ts.directionFrequencyBrilliance(
-                new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
-                new SimpleMatrix(3, 1, true, new double[]{
-                    Math.sin(ang) * Math.cos(phi), Math.sin(ang) * Math.sin(phi), Math.cos(ang)}),
-                new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}), e) * factor;
+        try {
+            return ts.directionFrequencyBrilliance(
+                    new SimpleMatrix(3, 1, true, new double[]{0, 0, 0}),
+                    new SimpleMatrix(3, 1, true, new double[]{
+                        Math.sin(ang) * Math.cos(phi), Math.sin(ang) * Math.sin(phi), Math.cos(ang)}),
+                    new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}), e) * factor;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return 0;
+        }
     }
 
     private double geometricFactor(double xp, int index, int gfMode, AbstractThomsonSource ts) {
@@ -1070,24 +1081,24 @@ public class ThomsonFX extends Application {
                 ts.getLaserPulse().getDirection().set(1, Math.sin(x));
             }
             case 1 -> ts.getLaserPulse().setDelay(x);
-            case 2 -> ts.getGaussianElectronBunch().getShift().set(2, x);
+            case 2 -> ts.getElectronBunch().getShift().set(2, x);
             case 3 -> {
-                ts.getGaussianElectronBunch().setBetax(x);
-                ts.getGaussianElectronBunch().setBetay(x);
+                ts.getElectronBunch().setBetax(x);
+                ts.getElectronBunch().setBetay(x);
             }
             case 4 -> {
-                ts.getGaussianElectronBunch().setEpsx(x);
-                ts.getGaussianElectronBunch().setEpsy(x);
+                ts.getElectronBunch().setEpsx(x);
+                ts.getElectronBunch().setEpsy(x);
             }
-            case 5 -> ts.getGaussianElectronBunch().setEpsx(x);
-            case 6 -> ts.getGaussianElectronBunch().setEpsy(x);
+            case 5 -> ts.getElectronBunch().setEpsx(x);
+            case 6 -> ts.getElectronBunch().setEpsy(x);
             case 7 -> ts.getLaserPulse().setRlength(x);
             case 8 -> {
                 ts.getLaserPulse().setWidth(x);
-                ts.getGaussianElectronBunch().setxWidth(x);
-                ts.getGaussianElectronBunch().setyWidth(x);
+                ts.getElectronBunch().setxWidth(x);
+                ts.getElectronBunch().setyWidth(x);
             }
-            case 9 -> ts.getGaussianElectronBunch().setDelgamma(x);
+            case 9 -> ts.getElectronBunch().setDelgamma(x);
             default -> {
                 // cases 10 (X-ray energy) and 11 (observation angle) do not
                 // change the source; handled in the value functions.
@@ -1102,20 +1113,20 @@ public class ThomsonFX extends Application {
                 ts.getLaserPulse().getDirection().set(1, Math.sin(x));
             }
             case 1 -> ts.getLaserPulse().setDelay(x);
-            case 2 -> ts.getGaussianElectronBunch().getShift().set(2, x);
+            case 2 -> ts.getElectronBunch().getShift().set(2, x);
             case 3 -> {
-                ts.getGaussianElectronBunch().setBetax(x);
-                ts.getGaussianElectronBunch().setBetay(x);
+                ts.getElectronBunch().setBetax(x);
+                ts.getElectronBunch().setBetay(x);
             }
             case 4 -> {
-                ts.getGaussianElectronBunch().setEpsx(x);
-                ts.getGaussianElectronBunch().setEpsy(x);
+                ts.getElectronBunch().setEpsx(x);
+                ts.getElectronBunch().setEpsy(x);
             }
             case 5 -> ts.getLaserPulse().setRlength(x);
             case 6 -> {
                 ts.getLaserPulse().setWidth(x);
-                ts.getGaussianElectronBunch().setxWidth(x);
-                ts.getGaussianElectronBunch().setyWidth(x);
+                ts.getElectronBunch().setxWidth(x);
+                ts.getElectronBunch().setyWidth(x);
             }
             default -> {
             }
@@ -1241,7 +1252,7 @@ public class ThomsonFX extends Application {
                                         ray[0] *= 1e2;
                                         ray[1] *= 1e2;
                                         ray[2] *= 1e2;
-                                        ray[10] *= 1e-2 / LaserPulse.HC;
+                                        ray[10] *= 1e-2 / GaussianLaserPulse.HC;
                                         ray[11] = raycounter.getAndIncrement();
                                         rayFile.write(ray);
                                         updateProgress(raycounter.get(), rayNumber);
@@ -1264,7 +1275,7 @@ public class ThomsonFX extends Application {
         bar.progressProperty().bind(rayTask.progressProperty());
         rayTask.setOnSucceeded(e -> {
             flux.setText("Flux: " + new DecimalFormat("##.######")
-                    .format(tsourceRayClone.getPartialFlux() / tsourceRayClone.getMonteCarloCounter() * 1e-10)
+                    .format(tsourceRayClone.getPartialFlux() * 1e-10)
                     + " 10\u00B9\u2070 s\u207B\u00B9");
             startStop.setText("Start");
             rayWorking = false;
@@ -1439,7 +1450,7 @@ public class ThomsonFX extends Application {
         Properties prop = new Properties();
         prop.setProperty(paramNames[0], Double.toString(ebunch.getGamma() * GaussianElectronBunch.mc2));
         prop.setProperty(paramNames[1], Double.toString(ebunch.getNumber() * GaussianElectronBunch.E * 1e9));
-        prop.setProperty(paramNames[2], Double.toString(ebunch.getDelgamma() * 200));
+        prop.setProperty(paramNames[2], Double.toString(ebunch.getDelGamma() * 200));
         prop.setProperty(paramNames[3], Double.toString(ebunch.getLength() * 2 / 3e-4));
         prop.setProperty(paramNames[4], Double.toString(ebunch.getEpsx() * 1e6));
         prop.setProperty(paramNames[5], Double.toString(ebunch.getEpsy() * 1e6));
