@@ -62,6 +62,7 @@
                         <MenuItem text="Laser polarization..." onAction="#showLaserPolarization"/>
                         <MenuItem text="Graph parameters..." onAction="#showGraphParameters"/>
                         <MenuItem text="Numerical parameters..." onAction="#showNumericalParameters"/>
+                        <MenuItem text="Order number..." onAction="#showOrderNumber"/>
                         <Menu text="Theme">
                             <items>
                                 <RadioMenuItem text="Light" toggleGroup="$themeGroup" selected="true"

@@ -1413,6 +1413,21 @@ public class ThomsonFX extends Application {
         });
     }
 
+    @FXML
+    private void showOrderNumber() {
+        TextField orderField = NumericField.create(tsource.getOrdernumber(), 1, 10);
+        GridPane grid = new GridPane();
+        grid.setHgap(8);
+        grid.setVgap(8);
+        grid.setPadding(new Insets(10));
+        grid.add(new Label("Order number:"), 0, 0);
+        grid.add(orderField, 1, 0);
+
+        showOkCancelDialog("Non-linear parameters", grid).filter(ButtonType.OK::equals).ifPresent(r -> {
+            tsource.setOrdernumber((int) NumericField.read(orderField, 1, 10, 1));
+        });
+    }
+
     /**
      * Shows a modal dialog with OK and Cancel buttons and returns the clicked
      * button type, so the caller can distinguish OK from Cancel (and the X
