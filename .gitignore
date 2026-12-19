@@ -1,9 +1,8 @@
-/nbproject/private/
+/target/
 /build/
 /dist/
-/Compiled programs/
-/lib/
 /nbproject/
+/nbproject/private/
+/Compiled programs/
 /oasys2-widget/
 /.idea/
-/target/
