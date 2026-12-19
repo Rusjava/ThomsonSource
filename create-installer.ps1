@@ -148,6 +148,9 @@ $jpackageArgs = @(
 
 Write-Host "Running jpackage..."
 & $jpackage @jpackageArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "jpackage failed with exit code $LASTEXITCODE (see message above)."
+}
 
 Write-Host "Done. Output in $outDir"
 Get-ChildItem $outDir | Select-Object Name, Length
