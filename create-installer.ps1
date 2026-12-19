@@ -59,6 +59,58 @@ if (-not (Test-Path $jpackage)) {
 }
 
 # ----------------------------------------------------------------------
+# Locate a usable WiX Toolset and expose it to jpackage (which needs WiX
+# to build .msi packages). jpackage finds WiX 3.x automatically; for WiX 4
+# (a .NET global tool) it must be on PATH or pointed to by the WIX variable.
+# ----------------------------------------------------------------------
+function Get-WixToolset {
+    # WiX 3.x (standalone, no .NET required).
+    $wix3 = Get-ChildItem "$env:ProgramFiles\WiX Toolset v3.*\bin\candle.exe" -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+    if ($wix3) { return @{ Path = $wix3; Kind = "WiX 3.x" } }
+
+    # WiX 4 via the WIX environment variable.
+    if ($env:WIX) {
+        $p = Join-Path $env:WIX "wix.exe"
+        if (Test-Path $p) { return @{ Path = $p; Kind = "WiX 4 (WIX var)" } }
+    }
+
+    # WiX 4 on PATH.
+    $onPath = Get-Command wix.exe -ErrorAction SilentlyContinue
+    if ($onPath) { return @{ Path = $onPath.Source; Kind = "WiX 4 (PATH)" } }
+
+    # WiX 4 installed as a .NET global tool.
+    $dotnetWix = Join-Path $env:USERPROFILE ".dotnet\tools\wix.exe"
+    if (Test-Path $dotnetWix) { return @{ Path = $dotnetWix; Kind = "WiX 4 (.NET tool)" } }
+
+    return $null
+}
+
+$wix = Get-WixToolset
+if (-not $wix) {
+    throw @"
+No usable WiX Toolset installation found (required by jpackage to build .msi).
+Install WiX Toolset v3.14 (standalone) from:
+  https://github.com/wixtoolset/wix3/releases
+or WiX 4 via:
+  dotnet tool install --global wix --version 4.0.5
+  wix extension add -g WixToolset.Util.wixext/4.0.5 WixToolset.UI.wixext/4.0.5
+"@
+}
+
+# Point jpackage at a WiX 4 .NET tool if that is what we found.
+if ($wix.Kind -eq "WiX 4 (.NET tool)") {
+    $env:WIX = Split-Path $wix.Path -Parent
+    # A .NET global tool needs the .NET runtime to run; fail early if missing.
+    & $wix.Path --version *> $null
+    if ($LASTEXITCODE -ne 0) {
+        throw "WiX 4 was found at $($wix.Path) but it cannot run (the .NET runtime it needs is missing). Install the .NET 9 runtime, or install standalone WiX 3.14."
+    }
+}
+
+Write-Host "Using $($wix.Kind) at $($wix.Path)"
+
+# ----------------------------------------------------------------------
 # Check for older installed versions (informational; the upgrade is done
 # automatically by the MSI upgrade code for jpackage-built versions).
 # ----------------------------------------------------------------------
