@@ -20,11 +20,10 @@ import electronbunch.AbstractElectronBunch;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.DoubleAdder;
 import laserpulse.AbstractLaserPulse;
 import org.apache.commons.math3.analysis.UnivariateFunction;
 import org.apache.commons.math3.exception.MaxCountExceededException;
+import org.apache.commons.math3.random.SobolSequenceGenerator;
 import org.ejml.simple.SimpleMatrix;
 import static thomsonsource.AbstractThomsonSource.INT_RANGE;
 import static thomsonsource.AbstractThomsonSource.MAXIMAL_NUMBER_OF_EVALUATIONS;
@@ -43,6 +42,35 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     private double sIntensity = 1;
 
     /**
+     * Cached deterministic 4D Sobol unit-cube samples reused by the 4D
+     * brilliance Monte-Carlo methods so a parameter scan produces a smooth,
+     * reproducible curve (mirrors {@code AbstractThomsonSource.emittanceSamples}).
+     */
+    private double[][] brillianceSamples4D;
+    private int brillianceSamplesPoints = -1;
+
+    /**
+     * Returns (lazily generating and caching) a set of 4D Sobol points in the
+     * unit cube, reused across evaluations for the given total point count.
+     *
+     * @param total total number of Monte-Carlo points across all threads
+     * @return a {@code [total][4]} array of unit-cube points in [0, 1)
+     */
+    private double[][] getBrillianceSamples4D(int total) {
+        if (brillianceSamples4D != null && brillianceSamplesPoints == total) {
+            return brillianceSamples4D;
+        }
+        double[][] samples = new double[total][4];
+        SobolSequenceGenerator sobol = new SobolSequenceGenerator(4);
+        for (int i = 0; i < total; i++) {
+            samples[i] = sobol.nextVector();
+        }
+        brillianceSamples4D = samples;
+        brillianceSamplesPoints = total;
+        return samples;
+    }
+
+    /**
      * Constructor
      *
      * @param l - laser pulse object
@@ -59,7 +87,10 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
     @Override
     public Object clone() throws CloneNotSupportedException {
-        return super.clone();
+        NonLinearThomsonSource ts = (NonLinearThomsonSource) super.clone();
+        ts.brillianceSamples4D = null;
+        ts.brillianceSamplesPoints = -1;
+        return ts;
     }
 
     @Override
@@ -541,9 +572,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             // We need to synchronize threads
             CountDownLatch lt = new CountDownLatch(threadNumber);
             // Atomic adder
-            DoubleAdder sum = new DoubleAdder();
+            final double[] partials = new double[threadNumber];
             double res;
-            final int itNumber = 10 * Math.round(getNpEmittance() / threadNumber);
+            final int itNumber = (int) Math.round((double) getNpEmittance() / threadNumber);
+            final int totalPoints = itNumber * threadNumber;
+            // Deterministic low-discrepancy 4D Sobol points in the unit cube,
+            // reused across evaluations (mirrors the emittance Sobol sampling).
+            final double[][] points = getBrillianceSamples4D(totalPoints);
 
             //Defining the upper and lower integration limits of the time integral
             double t_semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
@@ -569,6 +604,8 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
             // Splitting the job into a number of threads
             for (int m = 0; m < threadNumber; m++) {
+                final int start = m * itNumber;
+                final int idx = m;
                 execs.execute(() -> {
                     double dr, rx, ry, time, tm, dvx, dvy, psum = 0;
                     // Reusable scratch matrices, mutated in place (bit-for-bit
@@ -580,13 +617,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                     SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
 
                     //Calculating a partial sum
-                    for (int i = 0; i < itNumber; i++) {
+                    for (int i = start; i < start + itNumber; i++) {
                         if (Thread.currentThread().isInterrupted()) {
                             return;
                         }
 
                         //Setting random direction position
-                        dr = r0norm + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                        dr = r0norm + semiwidth * (2 * points[i][0] - 1);
                         r.set(0, r0x + nx * dr);
                         r.set(1, r0y + ny * dr);
                         r.set(2, r0z + nz * dr);
@@ -596,13 +633,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                         rph.set(2, -cs * r.get(2) - sn * r.get(1));
 
                         //Setting random angles
-                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * xspread;
-                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * yspread;
+                        rx = (2 * points[i][1] - 1) * INT_RANGE * xspread;
+                        ry = (2 * points[i][2] - 1) * INT_RANGE * yspread;
 
                         //Setting random time
                         double t_shft = ((rph.get(2) - delay) * ebL * ebL + (r.get(2) - shift2) * lpL * lpL)
                                 / (ebL * ebL + lpL * lpL);
-                        time = t_shft - t_semilength + 2 * ThreadLocalRandom.current().nextDouble() * t_semilength;
+                        time = t_shft - t_semilength + 2 * points[i][3] * t_semilength;
                         rphh.set(0, rph.get(0));
                         rphh.set(1, rph.get(1));
                         rphh.set(2, rph.get(2) - time);
@@ -619,14 +656,18 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                                 * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
                         psum += Double.isFinite(tm) ? tm : 0;
                     }
-                    sum.add(psum);
+                    partials[idx] = psum;
                     lt.countDown();
                 });
             }
             lt.await();
+            double total = 0;
+            for (int k = 0; k < threadNumber; k++) {
+                total += partials[k];
+            }
             // Outputting the final normalized result
             res = 32 * Math.PI * semiwidth * t_semilength * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0) + eb.getyWidth2(0.0)))
-                    * sum.sum() / itNumber / threadNumber;
+                    * total / itNumber / threadNumber;
             return Double.isFinite(res) ? res : 0;
         } finally {
             execs.shutdownNow();
@@ -702,9 +743,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             // We need to synchronize threads
             CountDownLatch lt = new CountDownLatch(threadNumber);
             // Atomic adder
-            DoubleAdder sum = new DoubleAdder();
+            final double[] partials = new double[threadNumber];
             double res;
-            final int itNumber = 10 * Math.round(getNpEmittance() / threadNumber);
+            final int itNumber = (int) Math.round((double) getNpEmittance() / threadNumber);
+            final int totalPoints = itNumber * threadNumber;
+            // Deterministic low-discrepancy 4D Sobol points in the unit cube,
+            // reused across evaluations (mirrors the emittance Sobol sampling).
+            final double[][] points = getBrillianceSamples4D(totalPoints);
 
             //Defining the upper and lower integration limits of the time integral
             double t_semilength = INT_RANGE * eb.getLength() * lp.getLength() / Math.sqrt(eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
@@ -729,6 +774,8 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
             // Splitting the job into a number of threads
             for (int m = 0; m < threadNumber; m++) {
+                final int start = m * itNumber;
+                final int idx = m;
                 execs.execute(() -> {
                     double dr, rx, ry, time, tm, dvx, dvy, psum = 0;
                     // Reusable scratch matrices, mutated in place (bit-for-bit
@@ -740,13 +787,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                     SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
 
                     //Calculating a partial sum
-                    for (int i = 0; i < itNumber; i++) {
+                    for (int i = start; i < start + itNumber; i++) {
                         if (Thread.currentThread().isInterrupted()) {
                             return;
                         }
 
                         //Setting random direction position
-                        dr = r0norm + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                        dr = r0norm + semiwidth * (2 * points[i][0] - 1);
                         r.set(0, r0x + nx * dr);
                         r.set(1, r0y + ny * dr);
                         r.set(2, r0z + nz * dr);
@@ -756,13 +803,13 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                         rph.set(2, -cs * r.get(2) - sn * r.get(1));
 
                         //Setting random angles
-                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * xspread;
-                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * yspread;
+                        rx = (2 * points[i][1] - 1) * INT_RANGE * xspread;
+                        ry = (2 * points[i][2] - 1) * INT_RANGE * yspread;
 
                         //Setting random time
                         double t_shft = ((rph.get(2) - delay) * ebL * ebL + (r.get(2) - shift2) * lpL * lpL)
                                 / (ebL * ebL + lpL * lpL);
-                        time = t_shft - t_semilength + 2 * ThreadLocalRandom.current().nextDouble() * t_semilength;
+                        time = t_shft - t_semilength + 2 * points[i][3] * t_semilength;
                         rphh.set(0, rph.get(0));
                         rphh.set(1, rph.get(1));
                         rphh.set(2, rph.get(2) - time);
@@ -779,14 +826,18 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                                 * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
                         psum += Double.isFinite(tm) ? tm : 0;
                     }
-                    sum.add(psum);
+                    partials[idx] = psum;
                     lt.countDown();
                 });
             }
             lt.await();
+            double total = 0;
+            for (int k = 0; k < threadNumber; k++) {
+                total += partials[k];
+            }
             // Outputting the final normalized result
             res = 32 * Math.PI * semiwidth * t_semilength * INT_RANGE * INT_RANGE * eb.getXSpread() * eb.getYSpread() * Math.sqrt((lp.getWidth2(0.0) + eb.getxWidth2(0.0)) * (lp.getWidth2(0.0) + eb.getyWidth2(0.0)))
-                    * sum.sum() / itNumber / threadNumber;
+                    * total / itNumber / threadNumber;
             return Double.isFinite(res) ? res : 0;
         } finally {
             execs.shutdownNow();
