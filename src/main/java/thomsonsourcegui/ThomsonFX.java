@@ -878,8 +878,8 @@ public class ThomsonFX extends Application {
             });
             worker.setOnFailed(e -> {
                 calcButton.setText("Calculate");
-                worker = null;
                 Throwable t = worker.getException();
+                worker = null;
                 if (t != null) {
                     showError("Calculation failed: " + t.getMessage());
                 }
