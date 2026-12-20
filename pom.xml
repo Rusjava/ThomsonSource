@@ -4,7 +4,7 @@
 
     <groupId>com.lpi</groupId>
     <artifactId>ThomsonSource</artifactId>
-    <version>3.1</version>
+    <version>3.2</version>
     <packaging>jar</packaging>
     <name>Thomson source simulations</name>
     <description>Simulates the Thomson laser-electron X-ray source and generates ray sets for the SHADOW code.</description>

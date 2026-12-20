@@ -16,6 +16,7 @@
  */
 package thomsonsourceGUI;
 
+import ThomsonSourcePhysics.DaemonThreads;
 import ThomsonSourcePhysics.ElectronBunch;
 import ThomsonSourcePhysics.LaserPulse;
 import ThomsonSourcePhysics.ThompsonSource;
@@ -31,7 +32,6 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.logging.Level;
@@ -227,6 +227,27 @@ public class ThomsonFX extends Application {
             stage.show();
         } catch (IOException ex) {
             Logger.getLogger(ThomsonFX.class.getName()).log(Level.SEVERE, "Unable to load the main window layout", ex);
+        }
+    }
+
+    /**
+     * Called by the JavaFX runtime when the application is shutting down
+     * (window closed or {@code Platform.exit()}). Cancels every in-flight
+     * background computation so the worker threads stop promptly.
+     */
+    @Override
+    public void stop() {
+        if (mainTask != null && mainTask.isRunning()) {
+            mainTask.cancel(true);
+        }
+        if (crossSectionTask != null && crossSectionTask.isRunning()) {
+            crossSectionTask.cancel(true);
+        }
+        if (rayTask != null && rayTask.isRunning()) {
+            rayTask.cancel(true);
+        }
+        for (CalcBox box : new ArrayList<>(calcBoxes)) {
+            box.cancel();
         }
     }
 
@@ -440,7 +461,7 @@ public class ThomsonFX extends Application {
         });
         mainTask.setOnCancelled(e -> finishMainTask());
         mainTask.setOnFailed(e -> finishMainTask());
-        new Thread(mainTask).start();
+        DaemonThreads.start(mainTask);
     }
 
     private void refreshFluxCharts() {
@@ -489,7 +510,7 @@ public class ThomsonFX extends Application {
                     ChartUtils.createLineDataset(xenergycrossdata, new String[]{"Energy cross section"}),
                     "theta_y, mrad", "Energy, keV"));
         });
-        new Thread(crossSectionTask).start();
+        DaemonThreads.start(crossSectionTask);
     }
 
     // ---- Calculation boxes ----
@@ -511,6 +532,8 @@ public class ThomsonFX extends Application {
         box.setOnHidden(e -> {
             calcBoxes.remove(calc);
             openScenes.remove(scene);
+            // Stop any in-progress calculation when the box is closed.
+            calc.cancel();
         });
         box.show();
     }
@@ -848,7 +871,18 @@ public class ThomsonFX extends Application {
             });
             calcButton.setText("Terminate");
             saveButton.setDisable(true);
-            new Thread(worker).start();
+            DaemonThreads.start(worker);
+        }
+
+        /**
+         * Cancels any in-progress calculation worker. Called when the box is
+         * closed or the application shuts down, so the background computation
+         * stops immediately rather than lingering until JVM exit.
+         */
+        private void cancel() {
+            if (worker != null && worker.isRunning()) {
+                worker.cancel(true);
+            }
         }
 
         /**
@@ -1125,6 +1159,13 @@ public class ThomsonFX extends Application {
         box.setOnHidden(e -> {
             extraWindows.remove(box);
             openScenes.remove(scene);
+            // If the box is closed mid-generation, stop the background task and
+            // reset the guard flag, otherwise rayWorking stays true and the box
+            // cannot be reopened.
+            if (rayTask != null && rayTask.isRunning()) {
+                rayTask.cancel(true);
+            }
+            rayWorking = false;
         });
         box.show();
 
@@ -1182,7 +1223,7 @@ public class ThomsonFX extends Application {
         rayTask = new Task<Void>() {
             @Override
             protected Void call() throws Exception {
-                ExecutorService execs = Executors.newFixedThreadPool(threads);
+                ExecutorService execs = DaemonThreads.newFixedThreadPool(threads);
                 try {
                     CountDownLatch lt = new CountDownLatch(threads);
                     AtomicInteger raycounter = new AtomicInteger();
@@ -1238,7 +1279,7 @@ public class ThomsonFX extends Application {
             rayWorking = false;
             rayTask = null;
         });
-        new Thread(rayTask).start();
+        DaemonThreads.start(rayTask);
     }
 
     @FXML

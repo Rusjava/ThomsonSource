@@ -18,7 +18,6 @@ package ThomsonSourcePhysics;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.*;
 import org.apache.commons.math3.analysis.UnivariateFunction;
@@ -287,7 +286,7 @@ public class ThompsonSource implements Cloneable {
      *
      */
     public final void calculateGeometricFactor() {
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             // We need to synchronize threads
             CountDownLatch lt = new CountDownLatch(threadNumber);
@@ -489,7 +488,7 @@ public class ThompsonSource implements Cloneable {
      * @return
      */
     public double directionFrequencyFluxSpreadMonteCarlo(SimpleMatrix n, SimpleMatrix v0, double e) {
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             // We need to synchronize threads
             CountDownLatch lt = new CountDownLatch(threadNumber);
@@ -560,7 +559,7 @@ public class ThompsonSource implements Cloneable {
         //An res for results
         double[] res = new double[NUMBER_OF_POL_PARAM];
         //Creating a pool of threads for calculations
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             //Creating a latch for threads
             CountDownLatch lt = new CountDownLatch(NUMBER_OF_POL_PARAM);
@@ -610,7 +609,7 @@ public class ThompsonSource implements Cloneable {
         //An res for results
         double[] res = new double[NUMBER_OF_POL_PARAM];
         //Creating a pool of threads for calculations
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             // Deterministic, low-discrepancy Gaussian samples (reused across
             // calls and across Stokes parameters so the noise stays correlated,

@@ -7,4 +7,4 @@ code.
 ## Build
 
 Requires JDK 26 or newer and Maven. Run `mvnw package` (or `mvn package`) to
-produce `target/ThomsonSource-3.1.jar`.
+produce `target/ThomsonSource-3.2.jar`.

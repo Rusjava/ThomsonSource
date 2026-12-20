@@ -13,7 +13,7 @@
 #       dotnet tool install --global wix --version 4.0.5
 #     plus the extension packages jpackage requires:
 #       wix extension add -g WixToolset.Util.wixext/4.0.5 WixToolset.UI.wixext/4.0.5
-#   - A successful `mvnw package` first (produces target/ThomsonSource-3.0.jar + target/lib).
+#   - A successful `mvnw package` first (produces target/ThomsonSource-3.2.jar + target/lib).
 #   - ShadowFileConverter built (`mvnw package`) in the repo referenced by -SfcRepo.
 #
 # Usage:
@@ -27,13 +27,17 @@ param(
 $ErrorActionPreference = "Stop"
 
 $AppName     = "TSourceXG"
-$AppVersion  = "3.1"
-$MainJar     = "ThomsonSource-3.1.jar"
+$AppVersion  = "3.2"
+$MainJar     = "ThomsonSource-3.2.jar"
 $MainClass   = "thomsonsourceGUI.Launcher"
 
 $SfcJar      = "ShadowFileConverter-4.1.0.jar"
 $SfcLauncher = "ShadowFileConverter"
 $SfcProps    = "shadowconverter.properties"
+
+# Stable Windows upgrade code. Keep this unchanged across releases so that
+# Windows Installer recognises a newer build and upgrades the older one.
+$UpgradeUuid = "a1b2c3d4-e5f6-7890-1234-567890abcdef"
 
 $jpackage = Join-Path $JdkHome "bin\jpackage.exe"
 $inputDir = Join-Path $PSScriptRoot "target\jpackage-input"
@@ -42,6 +46,48 @@ $jarAssoc = Join-Path $PSScriptRoot "jar-association.properties"
 
 if (-not (Test-Path $jpackage)) {
     throw "jpackage not found at $jpackage"
+}
+
+# ----------------------------------------------------------------------
+# Check for older installed versions (informational; the upgrade is done
+# automatically by the MSI upgrade code for jpackage-built versions).
+# ----------------------------------------------------------------------
+function Get-InstalledVersions([string]$DisplayName) {
+    $roots = @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    $found = @()
+    foreach ($root in $roots) {
+        $found += Get-ItemProperty $root -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -and ($_.DisplayName -like "*$DisplayName*") } |
+            ForEach-Object {
+                [PSCustomObject]@{
+                    Name    = $_.DisplayName
+                    Version = $_.DisplayVersion
+                }
+            }
+    }
+    return ($found | Sort-Object Name, Version -Unique)
+}
+
+$oldTs  = Get-InstalledVersions "TSourceXG"
+$oldSfc = Get-InstalledVersions "ShadowFileConverter"
+
+if ($oldTs.Count -gt 0) {
+    Write-Host "Installed TSourceXG found (will be upgraded if newer than existing):"
+    $oldTs | ForEach-Object { Write-Host "  $($_.Name)  version $($_.Version)" }
+    Write-Host "  (If it was installed by the legacy pre-jpackage build, uninstall it manually first.)"
+} else {
+    Write-Host "No existing TSourceXG installation found."
+}
+
+if ($oldSfc.Count -gt 0) {
+    Write-Host "Installed ShadowFileConverter found:"
+    $oldSfc | ForEach-Object { Write-Host "  $($_.Name)  version $($_.Version)" }
+} else {
+    Write-Host "No existing ShadowFileConverter installation found."
 }
 
 # Stage the application jar and all runtime dependencies into one directory.
@@ -84,7 +130,7 @@ $jpackageArgs = @(
     "--win-shortcut",
     "--file-associations", $jarAssoc,
     "--license-file", (Join-Path $PSScriptRoot "LICENSE"),
-    "--win-upgrade-uuid", "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+    "--win-upgrade-uuid", $UpgradeUuid,
     "--dest", $outDir
 )
 
