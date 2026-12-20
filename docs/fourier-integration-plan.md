@@ -23,13 +23,25 @@ For fixed `Φ(τ) = s·τ + a₁·sinτ − a₂·cosτ + a₃·sin2τ`, the cod
 The integrand is 2π-periodic and analytic, so a **periodic trapezoidal rule converges
 exponentially** and makes the adaptive subdivision + BigDecimal entirely unnecessary.
 
-## The fix: fused single-pass trapezoidal
+## The fix: fused single-pass trapezoidal (with mandatory recurrence)
 
-One pass over N uniform nodes on `[-π, π]` accumulates all 8 values (Re/Im of f0..f3) sharing one
-`Φ` and one set of trig per node. At the default weakly-nonlinear working point the integrand
-bandwidth ≈ `s` (`a₁≈0.05, a₂=0, a₃≈0.0024` at the order-2 flux peak), so **N ≈ 32–64** already
-reaches ~1e-12; adaptive doubling up to a `MAX_N` cap keeps the `getPrecision()`/`getPrecision()/100`
-tolerance semantics.
+One pass over N uniform nodes on `[-π, π]` accumulates the **six** harmonics f₂..f₇ (Re/Im of
+f₁..f₃) sharing one `Φ` and one set of trig per node. The two remaining coefficients f₀/f₁
+(Re/Im of f₀ = ∫e^{iΦ}) **must be derived from the recurrence identity**, not integrated:
+
+    s·f₀ + a₁·f₁ + a₂·f₂ + 2·a₃·f₃ = 0   (integrating d(e^{iΦ}) by parts over a 2π period)
+
+i.e. `f[0] = −(a₁·f[2] + a₂·f[4] + 2·a₃·f[6])/s` (and the imaginary counterpart for `f[1]`).
+This identity is a **necessary condition** for the downstream direction/time integrals to
+converge: integrating f₀/f₁ independently leaves a machine-epsilon inconsistency in it, which the
+ill-conditioned on-resonance brilliance integral amplifies catastrophically (verified: numerical
+f₀/f₁ drove the 46 keV brilliance from +5.13×10²⁵ to −1.2×10⁸⁸; with the recurrence it is
+bit-for-bit identical to the adaptive Gauss-Legendre path). The old Swing (Romberg) code and the
+adaptive Gauss-Legendre code both respect it.
+
+At the default weakly-nonlinear working point the integrand bandwidth ≈ `s` (`a₁≈0.05, a₂=0,
+a₃≈0.0024` at the order-2 flux peak), so **N ≈ 32–64** already reaches ~1e-12; adaptive doubling
+up to a `MAX_N` cap keeps the `getPrecision()`/`getPrecision()/100` tolerance semantics.
 
 Expected speedup of the harmonic routine: **~20–100×**.
 
@@ -37,9 +49,9 @@ Expected speedup of the harmonic routine: **~20–100×**.
 
 1. **Add `thomsonsource.FourierHarmonicIntegrator`** (drafted below / in this commit).
    - `integrate(s, a1, a2, a3, n)` → `double[8]` in the existing `f` layout
-     (`[Re f0, Im f0, Re f1, Im f1, Re f2, Im f2, Re f3, Im f3]`).
+     (`[Re f0, Im f0, Re f1, Im f1, Re f2, Im f2, Re f3, Im f3]`), with `f[0]`/`f[1]`
+     derived from the recurrence identity rather than integrated.
    - `integrateAdaptive(..., relAccuracy)` → doubling loop.
-   - `recurrenceResidual(...)` → validates `s·f0 + a1·f1 + a2·f2 + 2·a3·f3 = 0` (Eq. 1t4).
 2. **Add `FourierHarmonicIntegratorTest`** (drafted below).
    - exact `a=0` closed forms (s=1, s=2);
    - Bessel cross-check `f0 = (−1)^s J_s(a)` for `a2=a3=0` (independent closed form, Appendix 2);

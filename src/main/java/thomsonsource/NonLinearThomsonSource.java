@@ -24,7 +24,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.DoubleAdder;
 import laserpulse.AbstractLaserPulse;
 import org.apache.commons.math3.analysis.UnivariateFunction;
-import org.apache.commons.math3.analysis.integration.BaseAbstractUnivariateIntegrator;
 import org.apache.commons.math3.exception.MaxCountExceededException;
 import org.ejml.simple.SimpleMatrix;
 import static thomsonsource.AbstractThomsonSource.INT_RANGE;
@@ -347,20 +346,12 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             a1 = cf1 * n.dot(B[0]);
             a2 = cf1 * n.dot(B[1]);
             a3 = cf2 * (K1 - K2);
-            //Calculation of six independent non-linear Fourier integrals necessary for cross-section determination
-            AdaptiveLegendreGaussIntegrator integrator = new AdaptiveLegendreGaussIntegrator(15, getPrecision() / 100,
-                    BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY);
-            for (int t = 2; t < 8; t++) {
-                try {
-                    f[t] = integrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
-                            new UnivariateFourierHarmonics(a1, a2, a3, t), -Math.PI, Math.PI) / 2 / Math.PI - 1;
-                } catch (MaxCountExceededException ex) {
-                    f[t] = 0;
-                }
-            }
-            //Calculating f_0 using the relation between integrals f_i
-            f[0] = -(a1 * f[2] + a2 * f[4] + 2 * a3 * f[6]) / ordernumber;
-            f[1] = -(a1 * f[3] + a2 * f[5] + 2 * a3 * f[7]) / ordernumber;
+            //Calculation of the non-linear Fourier integrals. The six harmonics
+            //f[2]..f[7] are integrated in a single fused trapezoidal pass; f[0]
+            //and f[1] are derived from the exact recurrence identity, which is a
+            //necessary condition for the downstream direction/time integrals to
+            //converge (see FourierHarmonicIntegrator).
+            f = FourierHarmonicIntegrator.integrateAdaptive(ordernumber, a1, a2, a3, getPrecision() / 100);
             //Calculating the total flux
             result = ((f[0] * f[0] + f[1] * f[1]) * (1.0 / intratio + (K1 + K2) / 2)
                     - (f[2] * f[2] + f[3] * f[3]) * K1 - (f[4] * f[4] + f[5] * f[5]) * K2
@@ -417,20 +408,12 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             a1 = cf1 * n.dot(B[0]);
             a2 = cf1 * n.dot(B[1]);
             a3 = cf2 * (K1 - K2);
-            //Calculation of six independent non-linear Fourier integrals necessary for cross-section determination
-            AdaptiveLegendreGaussIntegrator integrator = new AdaptiveLegendreGaussIntegrator(15, getPrecision(),
-                    BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY);
-            for (int t = 2; t < 8; t++) {
-                try {
-                    f[t] = integrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
-                            new UnivariateFourierHarmonics(a1, a2, a3, t), -Math.PI, Math.PI) / 2 / Math.PI - 1;
-                } catch (MaxCountExceededException ex) {
-                    f[t] = 0;
-                }
-            }
-            //Calculating f_0 using the relation between integrals f_i
-            f[0] = -(a1 * f[2] + a2 * f[4] + 2 * a3 * f[6]) / ordernumber;
-            f[1] = -(a1 * f[3] + a2 * f[5] + 2 * a3 * f[7]) / ordernumber;
+            //Calculation of the non-linear Fourier integrals. The six harmonics
+            //f[2]..f[7] are integrated in a single fused trapezoidal pass; f[0]
+            //and f[1] are derived from the exact recurrence identity, which is a
+            //necessary condition for the downstream direction/time integrals to
+            //converge (see FourierHarmonicIntegrator).
+            f = FourierHarmonicIntegrator.integrateAdaptive(ordernumber, a1, a2, a3, getPrecision());
             //Calculating orthogonal polarization vectors
             pol1.set(0, -e1.dot(B[0]) * f[2] - e1.dot(B[1]) * f[4]);
             pol2.set(0, -e1.dot(B[0]) * f[3] - e1.dot(B[1]) * f[5]);
@@ -877,56 +860,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
         //Returning the result
         return timeIntegralBasic(r, n, func);
-    }
-
-    /**
-     * An auxiliary class for the eight adaptive Gauss-Legendre integrators for
-     * the Fourier polarization harmonics. The phase is evaluated once and the
-     * trigonometric factors are shared, so the integrand is computed with plain
-     * primitive arithmetic (previously each evaluation boxed a {@code Double[4]}
-     * and went through a {@code Function} lambda). The result is bit-for-bit
-     * identical to the original expressions.
-     */
-    private class UnivariateFourierHarmonics implements UnivariateFunction {
-
-        private final double a1, a2, a3;
-        private final int ind;
-
-        public UnivariateFourierHarmonics(double a1, double a2, double a3, int ind) {
-            this.a1 = a1;
-            this.a2 = a2;
-            this.a3 = a3;
-            this.ind = ind;
-        }
-
-        @Override
-        public double value(double tau) {
-            double st = Math.sin(tau);
-            double ct = Math.cos(tau);
-            double s2 = Math.sin(2 * tau);
-            double c2 = Math.cos(2 * tau);
-            double ph = ordernumber * tau + a1 * st - a2 * ct + a3 * s2;
-            double cp = Math.cos(ph);
-            double sp = Math.sin(ph);
-            switch (ind) {
-                case 0:
-                    return 1 + cp;
-                case 1:
-                    return 1 + sp;
-                case 2:
-                    return 1 + ct * cp;
-                case 3:
-                    return 1 + ct * sp;
-                case 4:
-                    return 1 + st * cp;
-                case 5:
-                    return 1 + st * sp;
-                case 6:
-                    return 1 + c2 * cp;
-                default:
-                    return 1 + c2 * sp;
-            }
-        }
     }
 
     /**
