@@ -17,8 +17,6 @@
 package thomsonsource;
 
 import com.lpi.shadowfileconverter.RayFile;
-import com.lpi.shadowfileconverter.RayFiles;
-import com.lpi.shadowfileconverter.RayFormat;
 import electronbunch.AbstractElectronBunch;
 import electronbunch.GaussianElectronBunch;
 import java.io.File;
