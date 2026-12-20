@@ -49,6 +49,27 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
     private final int numberOfPoints;
 
     /**
+     * Cached Gauss-Legendre nodes on {@code [-1, 1]} for the 15-point rule used
+     * throughout the application. {@link GaussIntegratorFactory#legendreHighPrecision(int)}
+     * recomputes these with {@link java.math.BigDecimal} on every call, which is
+     * the dominant cost of the adaptive quadrature; caching them and applying the
+     * affine map in {@link #gauss(double, double)} yields bit-for-bit identical
+     * results.
+     */
+    private static final double[] NODES_15;
+    private static final double[] WEIGHTS_15;
+
+    static {
+        GaussIntegrator base = FACTORY.legendreHighPrecision(15);
+        NODES_15 = new double[15];
+        WEIGHTS_15 = new double[15];
+        for (int i = 0; i < 15; i++) {
+            NODES_15[i] = base.getPoint(i);
+            WEIGHTS_15[i] = base.getWeight(i);
+        }
+    }
+
+    /**
      * Creates an integrator with the given number of points and accuracies.
      *
      * @param numberOfPoints number of Gauss points per sub-interval
@@ -104,6 +125,9 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
             // Gauss-Legendre nodes would collapse to a single value.
             return 0;
         }
+        if (numberOfPoints == 15) {
+            return gauss15(a, b);
+        }
         try {
             GaussIntegrator integrator = FACTORY.legendreHighPrecision(numberOfPoints, a, b);
             return integrator.integrate(new UnivariateFunction() {
@@ -118,5 +142,31 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
             // integral of such a sliver is negligible.
             return 0;
         }
+    }
+
+    /**
+     * Computes the 15-point Gauss-Legendre integral over {@code [a, b]} using the
+     * cached nodes/weights on {@code [-1, 1]}. The affine map and the summation
+     * order replicate {@code GaussIntegratorFactory.transform} and
+     * {@code GaussIntegrator.integrate} exactly, so the result is bit-for-bit
+     * identical to the un-cached path.
+     */
+    private double gauss15(double a, double b) throws TooManyEvaluationsException {
+        // Replicates GaussIntegratorFactory.transform exactly: scale = (upper-lower)/2
+        // and shift = lower + scale (NOT (lower+upper)/2, which can round differently).
+        double scale = (b - a) / 2;
+        double shift = a + scale;
+        // Kahan (compensated) summation, replicating GaussIntegrator.integrate.
+        double sum = 0;
+        double c = 0;
+        for (int i = 0; i < 15; i++) {
+            double x = NODES_15[i] * scale + shift;
+            double w = WEIGHTS_15[i] * scale;
+            double y = w * computeObjectiveValue(x) - c;
+            double t = sum + y;
+            c = (t - sum) - y;
+            sum = t;
+        }
+        return sum;
     }
 }
