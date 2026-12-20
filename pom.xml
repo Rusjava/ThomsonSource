@@ -4,7 +4,7 @@
 
     <groupId>com.lpi</groupId>
     <artifactId>ThomsonSource</artifactId>
-    <version>5.1</version>
+    <version>5.2</version>
     <packaging>jar</packaging>
     <name>Non-linear Thomson source simulation</name>
     <description>Simulates the non-linear and linear Thomson laser-electron X-ray source and generates ray sets for the SHADOW code.</description>

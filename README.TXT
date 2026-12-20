@@ -5,13 +5,13 @@ with NetBeans). From the project directory run:
 
     mvn package
 
-which produces target/ThomsonSource-5.1.jar. To run the application:
+which produces target/ThomsonSource-5.2.jar. To run the application:
 
     mvn exec:java
 
 or, after packaging:
 
-    java -jar target/ThomsonSource-5.1.jar
+    java -jar target/ThomsonSource-5.2.jar
 
 The build depends on the local artifact com.lpi:ShadowFileConverter:4.1.0.
 Install it into the local Maven repository by running `mvn install` in the

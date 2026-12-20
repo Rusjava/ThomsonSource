@@ -23,7 +23,7 @@
 #       dotnet tool install --global wix --version 4.0.5
 #     plus the extension packages jpackage requires:
 #       wix extension add -g WixToolset.Util.wixext/4.0.5 WixToolset.UI.wixext/4.0.5
-#   - A successful `mvn package` first (produces target/ThomsonSource-5.1.jar + target/lib).
+#   - A successful `mvn package` first (produces target/ThomsonSource-5.2.jar + target/lib).
 #   - ShadowFileConverter built (`mvn package`) in the repo referenced by -SfcRepo.
 #
 # Usage:
@@ -37,8 +37,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $AppName     = "TSourceNXE"
-$AppVersion  = "5.1"
-$MainJar     = "ThomsonSource-5.1.jar"
+$AppVersion  = "5.2"
+$MainJar     = "ThomsonSource-5.2.jar"
 $MainClass   = "thomsonsourcegui.Launcher"
 
 $SfcJar      = "ShadowFileConverter-4.1.0.jar"
