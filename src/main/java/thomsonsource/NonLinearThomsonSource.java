@@ -48,13 +48,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     private static final int PHASE_N = 128;
 
     /**
-     * Number of standard deviations beyond which the electron gamma
-     * distribution is negligible; used to skip the flux/polarization quadrature
-     * far off the resonance (the Gaussian there is below ~1.5e-8 of its peak).
-     */
-    private static final double GAMMA_CUTOFF = 6.0;
-
-    /**
      * Constructor
      *
      * @param l - laser pulse object
@@ -85,11 +78,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             //Returning zero if gamma is zero
             return 0;
         }
-        //Early-out: skip the expensive flux quadrature far off the gamma resonance
-        double x = (gamma - eb.getGamma()) / eb.getDelGamma() / eb.getGamma();
-        if (x > GAMMA_CUTOFF || x < -GAMMA_CUTOFF) {
-            return 0;
-        }
         return directionFluxBasic(n, v, e, gamma, intensity) * eb.gammaDistribution(gamma) / calculateGammaDerivative(n, v, e, intensity);
     }
 
@@ -103,11 +91,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         if (Double.isNaN(gamma) || gamma == 0) {
             //Returning zero if gamma is zero
             return new double[]{1, 0, 0, 0};
-        }
-        //Early-out: skip the expensive polarization quadrature far off the gamma resonance
-        double x = (gamma - eb.getGamma()) / eb.getDelGamma() / eb.getGamma();
-        if (x > GAMMA_CUTOFF || x < -GAMMA_CUTOFF) {
-            return new double[]{0, 0, 0, 0};
         }
         double factor = eb.gammaDistribution(gamma) / calculateGammaDerivative(n, v, e, intensity);
         //Multiplying polarization matrix by gamma distribution and returning the result
@@ -123,11 +106,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
         gamma = calculateGamma(n, v, e, intensity);
         if (Double.isNaN(gamma) || gamma <= 0) {
             //Returning zero if gamma is zero or NaN
-            return 0;
-        }
-        //Early-out: skip the expensive polarization quadrature far off the gamma resonance
-        double x = (gamma - eb.getGamma()) / eb.getDelGamma() / eb.getGamma();
-        if (x > GAMMA_CUTOFF || x < -GAMMA_CUTOFF) {
             return 0;
         }
         //Multiplying polarization matrix by gamma distribution and returning the result

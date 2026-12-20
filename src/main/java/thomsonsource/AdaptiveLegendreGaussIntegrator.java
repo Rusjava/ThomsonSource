@@ -21,6 +21,7 @@ import org.apache.commons.math3.analysis.integration.BaseAbstractUnivariateInteg
 import org.apache.commons.math3.analysis.integration.gauss.GaussIntegrator;
 import org.apache.commons.math3.analysis.integration.gauss.GaussIntegratorFactory;
 import org.apache.commons.math3.exception.MaxCountExceededException;
+import org.apache.commons.math3.exception.NonMonotonicSequenceException;
 import org.apache.commons.math3.exception.TooManyEvaluationsException;
 import org.apache.commons.math3.util.FastMath;
 
@@ -77,6 +78,13 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
         }
         double mid = (a + b) / 2;
         double whole = gauss(a, b);
+        // If the interval can no longer be halved in floating point, accept the
+        // whole-interval estimate rather than requesting a zero-width sub-interval,
+        // whose Gauss-Legendre nodes would collapse to equal values and make the
+        // Commons-Math GaussIntegrator throw "points ... are not strictly increasing".
+        if (mid == a || mid == b) {
+            return whole;
+        }
         double sum = gauss(a, mid) + gauss(mid, b);
         double error = FastMath.abs(whole - sum);
         double limit = FastMath.max(getAbsoluteAccuracy(),
@@ -91,12 +99,24 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
      * Computes the Gauss-Legendre integral over {@code [a, b]}.
      */
     private double gauss(double a, double b) throws TooManyEvaluationsException {
-        GaussIntegrator integrator = FACTORY.legendreHighPrecision(numberOfPoints, a, b);
-        return integrator.integrate(new UnivariateFunction() {
-            @Override
-            public double value(double x) {
-                return computeObjectiveValue(x);
-            }
-        });
+        if (a == b) {
+            // Zero-width interval: the integral is zero, and the transformed
+            // Gauss-Legendre nodes would collapse to a single value.
+            return 0;
+        }
+        try {
+            GaussIntegrator integrator = FACTORY.legendreHighPrecision(numberOfPoints, a, b);
+            return integrator.integrate(new UnivariateFunction() {
+                @Override
+                public double value(double x) {
+                    return computeObjectiveValue(x);
+                }
+            });
+        } catch (NonMonotonicSequenceException ex) {
+            // The interval is so narrow that the mapped nodes are no longer
+            // strictly increasing (floating-point resolution limit); the
+            // integral of such a sliver is negligible.
+            return 0;
+        }
     }
 }
