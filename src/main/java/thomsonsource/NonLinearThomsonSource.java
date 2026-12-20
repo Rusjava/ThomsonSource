@@ -552,11 +552,32 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
                     / Math.sqrt(Math.pow(lp.getLength(), 2) * (Math.pow(n.get(0), 2) + Math.pow(n.get(1), 2)) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
 
+            // Invariant scalars hoisted out of the hot loop (bit-for-bit: the
+            // getters return the same values on every sample).
+            final double r0norm = r0.normF();
+            final double r0x = r0.get(0), r0y = r0.get(1), r0z = r0.get(2);
+            final double nx = n.get(0), ny = n.get(1), nz = n.get(2);
+            final double sn = lp.getDirection().get(1);
+            final double cs = lp.getDirection().get(2);
+            final double ebL = eb.getLength();
+            final double lpL = lp.getLength();
+            final double delay = lp.getDelay();
+            final double shift2 = eb.getShift().get(2);
+            final double xspread = eb.getXSpread();
+            final double yspread = eb.getYSpread();
+            final double v0x = v0.get(0), v0y = v0.get(1);
+
             // Splitting the job into a number of threads
             for (int m = 0; m < threadNumber; m++) {
                 execs.execute(() -> {
-                    double dr, rx, ry, time, tm, psum = 0;
-                    SimpleMatrix r, re, rph, rphh, dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    double dr, rx, ry, time, tm, dvx, dvy, psum = 0;
+                    // Reusable scratch matrices, mutated in place (bit-for-bit
+                    // identical to the previous per-sample r0.plus/scale/copy/minus).
+                    SimpleMatrix r = new SimpleMatrix(3, 1);
+                    SimpleMatrix rph = new SimpleMatrix(3, 1);
+                    SimpleMatrix rphh = new SimpleMatrix(3, 1);
+                    SimpleMatrix re = new SimpleMatrix(3, 1);
+                    SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
 
                     //Calculating a partial sum
                     for (int i = 0; i < itNumber; i++) {
@@ -565,28 +586,36 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                         }
 
                         //Setting random direction position
-                        dr = r0.normF() + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
-                        r = r0.plus(n.scale(dr));
-                        rph = lp.getTransformedCoordinates(r);
+                        dr = r0norm + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                        r.set(0, r0x + nx * dr);
+                        r.set(1, r0y + ny * dr);
+                        r.set(2, r0z + nz * dr);
+                        //Coordinate transformation between laser and electron beam frames
+                        rph.set(0, r.get(0));
+                        rph.set(1, -sn * r.get(2) + cs * r.get(1));
+                        rph.set(2, -cs * r.get(2) - sn * r.get(1));
 
                         //Setting random angles
-                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getXSpread();
-                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getYSpread();
+                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * xspread;
+                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * yspread;
 
                         //Setting random time
-                        double t_shft = ((rph.get(2) - lp.getDelay()) * eb.getLength() * eb.getLength() + (r.get(2) - eb.getShift().get(2)) * lp.getLength() * lp.getLength())
-                                / (eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+                        double t_shft = ((rph.get(2) - delay) * ebL * ebL + (r.get(2) - shift2) * lpL * lpL)
+                                / (ebL * ebL + lpL * lpL);
                         time = t_shft - t_semilength + 2 * ThreadLocalRandom.current().nextDouble() * t_semilength;
-                        rphh = rph.copy();
-                        rphh.set(2, rphh.get(2) - time);
-                        re = r.copy();
-                        re.set(2, re.get(2) - time);
+                        rphh.set(0, rph.get(0));
+                        rphh.set(1, rph.get(1));
+                        rphh.set(2, rph.get(2) - time);
+                        re.set(0, r.get(0));
+                        re.set(1, r.get(1));
+                        re.set(2, r.get(2) - time);
 
                         v.set(0, rx);
                         v.set(1, ry);
                         v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                        dv = v.minus(v0);
-                        tm = directionFrequencyFluxNoSpread(n, v, rphh, e) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dv.get(0), dv.get(1))
+                        dvx = v.get(0) - v0x;
+                        dvy = v.get(1) - v0y;
+                        tm = directionFrequencyFluxNoSpread(n, v, rphh, e) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dvx, dvy)
                                 * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
                         psum += Double.isFinite(tm) ? tm : 0;
                     }
@@ -684,11 +713,31 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             double semiwidth = INT_RANGE * lp.getLength() * lp.getWidth(0)
                     / Math.sqrt(Math.pow(lp.getLength(), 2) * (Math.pow(n.get(0), 2) + Math.pow(n.get(1), 2)) + lp.getWidth2(0) * Math.pow(n.get(2), 2)) / 2 / Math.sqrt(ordernumber);
 
+            // Invariant scalars hoisted out of the hot loop (bit-for-bit).
+            final double r0norm = r0.normF();
+            final double r0x = r0.get(0), r0y = r0.get(1), r0z = r0.get(2);
+            final double nx = n.get(0), ny = n.get(1), nz = n.get(2);
+            final double sn = lp.getDirection().get(1);
+            final double cs = lp.getDirection().get(2);
+            final double ebL = eb.getLength();
+            final double lpL = lp.getLength();
+            final double delay = lp.getDelay();
+            final double shift2 = eb.getShift().get(2);
+            final double xspread = eb.getXSpread();
+            final double yspread = eb.getYSpread();
+            final double v0x = v0.get(0), v0y = v0.get(1);
+
             // Splitting the job into a number of threads
             for (int m = 0; m < threadNumber; m++) {
                 execs.execute(() -> {
-                    double dr, rx, ry, time, tm, psum = 0;
-                    SimpleMatrix r, re, rph, rphh, dv, v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
+                    double dr, rx, ry, time, tm, dvx, dvy, psum = 0;
+                    // Reusable scratch matrices, mutated in place (bit-for-bit
+                    // identical to the previous per-sample allocations).
+                    SimpleMatrix r = new SimpleMatrix(3, 1);
+                    SimpleMatrix rph = new SimpleMatrix(3, 1);
+                    SimpleMatrix rphh = new SimpleMatrix(3, 1);
+                    SimpleMatrix re = new SimpleMatrix(3, 1);
+                    SimpleMatrix v = new SimpleMatrix(3, 1, true, new double[]{0.0, 0.0, 0.0});
 
                     //Calculating a partial sum
                     for (int i = 0; i < itNumber; i++) {
@@ -697,28 +746,36 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
                         }
 
                         //Setting random direction position
-                        dr = r0.normF() + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
-                        r = r0.plus(n.scale(dr));
-                        rph = lp.getTransformedCoordinates(r);
+                        dr = r0norm + semiwidth * (2 * ThreadLocalRandom.current().nextDouble() - 1);
+                        r.set(0, r0x + nx * dr);
+                        r.set(1, r0y + ny * dr);
+                        r.set(2, r0z + nz * dr);
+                        //Coordinate transformation between laser and electron beam frames
+                        rph.set(0, r.get(0));
+                        rph.set(1, -sn * r.get(2) + cs * r.get(1));
+                        rph.set(2, -cs * r.get(2) - sn * r.get(1));
 
                         //Setting random angles
-                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getXSpread();
-                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * eb.getYSpread();
+                        rx = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * xspread;
+                        ry = (2 * ThreadLocalRandom.current().nextDouble() - 1) * INT_RANGE * yspread;
 
                         //Setting random time
-                        double t_shft = ((rph.get(2) - lp.getDelay()) * eb.getLength() * eb.getLength() + (r.get(2) - eb.getShift().get(2)) * lp.getLength() * lp.getLength())
-                                / (eb.getLength() * eb.getLength() + lp.getLength() * lp.getLength());
+                        double t_shft = ((rph.get(2) - delay) * ebL * ebL + (r.get(2) - shift2) * lpL * lpL)
+                                / (ebL * ebL + lpL * lpL);
                         time = t_shft - t_semilength + 2 * ThreadLocalRandom.current().nextDouble() * t_semilength;
-                        rphh = rph.copy();
-                        rphh.set(2, rphh.get(2) - time);
-                        re = r.copy();
-                        re.set(2, re.get(2) - time);
+                        rphh.set(0, rph.get(0));
+                        rphh.set(1, rph.get(1));
+                        rphh.set(2, rph.get(2) - time);
+                        re.set(0, r.get(0));
+                        re.set(1, r.get(1));
+                        re.set(2, r.get(2) - time);
 
                         v.set(0, rx);
                         v.set(1, ry);
                         v.set(2, Math.sqrt(1 - rx * rx - ry * ry));
-                        dv = v.minus(v0);
-                        tm = directionFrequencyPolarizationNoSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dv.get(0), dv.get(1))
+                        dvx = v.get(0) - v0x;
+                        dvy = v.get(1) - v0y;
+                        tm = directionFrequencyPolarizationNoSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(re) * lp.lSpatialDistribution(rphh) * eb.angleDistribution(dvx, dvy)
                                 * lp.tSpatialDistribution(rph) * eb.tSpatialDistribution(r);
                         psum += Double.isFinite(tm) ? tm : 0;
                     }
