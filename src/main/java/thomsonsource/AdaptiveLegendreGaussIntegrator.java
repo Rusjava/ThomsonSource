@@ -84,21 +84,27 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
 
     @Override
     protected double doIntegrate() throws TooManyEvaluationsException, MaxCountExceededException {
-        return adaptive(getMin(), getMax(), 0);
+        return adaptive(getMin(), getMax(), gauss(getMin(), getMax()), 0);
     }
 
     /**
      * Recursively integrates over {@code [a, b]}. The interval is subdivided
      * whenever the coarse (whole-interval) and refined (two-half) estimates
      * disagree by more than the requested accuracy.
+     *
+     * <p>{@code whole} is the already-computed whole-interval estimate for this
+     * interval. Passing it down (and passing each child its half-interval
+     * estimate) avoids recomputing {@code gauss()} twice per internal node, which
+     * would otherwise re-evaluate the same 15 nodes. The result is bit-for-bit
+     * identical to recomputing, because the same cached nodes/weights, the same
+     * Kahan summation and the same left+right addition order are used.</p>
      */
-    private double adaptive(double a, double b, int depth)
+    private double adaptive(double a, double b, double whole, int depth)
             throws TooManyEvaluationsException, MaxCountExceededException {
         if (depth > MAX_DEPTH) {
             throw new MaxCountExceededException(MAX_DEPTH);
         }
         double mid = (a + b) / 2;
-        double whole = gauss(a, b);
         // If the interval can no longer be halved in floating point, accept the
         // whole-interval estimate rather than requesting a zero-width sub-interval,
         // whose Gauss-Legendre nodes would collapse to equal values and make the
@@ -106,14 +112,16 @@ public class AdaptiveLegendreGaussIntegrator extends BaseAbstractUnivariateInteg
         if (mid == a || mid == b) {
             return whole;
         }
-        double sum = gauss(a, mid) + gauss(mid, b);
+        double left = gauss(a, mid);
+        double right = gauss(mid, b);
+        double sum = left + right;
         double error = FastMath.abs(whole - sum);
         double limit = FastMath.max(getAbsoluteAccuracy(),
                 getRelativeAccuracy() * FastMath.abs(sum));
         if (error <= limit) {
             return sum;
         }
-        return adaptive(a, mid, depth + 1) + adaptive(mid, b, depth + 1);
+        return adaptive(a, mid, left, depth + 1) + adaptive(mid, b, right, depth + 1);
     }
 
     /**

@@ -17,14 +17,11 @@
 package thomsonsource;
 
 import electronbunch.AbstractElectronBunch;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.DoubleAdder;
-import java.util.function.Function;
 import laserpulse.AbstractLaserPulse;
 import org.apache.commons.math3.analysis.UnivariateFunction;
 import org.apache.commons.math3.analysis.integration.BaseAbstractUnivariateIntegrator;
@@ -47,11 +44,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     private double sIntensity = 1;
 
     /**
-     * The list of functional objects for numerical integration
-     */
-    private List<Function<Double[], Double>> funcarray;
-
-    /**
      * Constructor
      *
      * @param l - laser pulse object
@@ -61,7 +53,6 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     public NonLinearThomsonSource(AbstractLaserPulse l, AbstractElectronBunch b, int ornum) {
         super(l, b);
         this.ordernumber = ornum;
-        this.funcarray = generateFunctionList();
         setsIntensity();
         calculateLinearTotalFlux();
         calculateGeometricFactor();
@@ -69,9 +60,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
     @Override
     public Object clone() throws CloneNotSupportedException {
-        Object ts = super.clone();
-        ((NonLinearThomsonSource) ts).funcarray = ((NonLinearThomsonSource) ts).generateFunctionList();
-        return ts;
+        return super.clone();
     }
 
     @Override
@@ -359,10 +348,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             a2 = cf1 * n.dot(B[1]);
             a3 = cf2 * (K1 - K2);
             //Calculation of six independent non-linear Fourier integrals necessary for cross-section determination
+            AdaptiveLegendreGaussIntegrator integrator = new AdaptiveLegendreGaussIntegrator(15, getPrecision() / 100,
+                    BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY);
             for (int t = 2; t < 8; t++) {
                 try {
-                    f[t] = new AdaptiveLegendreGaussIntegrator(15, getPrecision() / 100,
-                            BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                    f[t] = integrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
                             new UnivariateFourierHarmonics(a1, a2, a3, t), -Math.PI, Math.PI) / 2 / Math.PI - 1;
                 } catch (MaxCountExceededException ex) {
                     f[t] = 0;
@@ -428,10 +418,11 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             a2 = cf1 * n.dot(B[1]);
             a3 = cf2 * (K1 - K2);
             //Calculation of six independent non-linear Fourier integrals necessary for cross-section determination
+            AdaptiveLegendreGaussIntegrator integrator = new AdaptiveLegendreGaussIntegrator(15, getPrecision(),
+                    BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY);
             for (int t = 2; t < 8; t++) {
                 try {
-                    f[t] = new AdaptiveLegendreGaussIntegrator(15, getPrecision(),
-                            BaseAbstractUnivariateIntegrator.DEFAULT_ABSOLUTE_ACCURACY).integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
+                    f[t] = integrator.integrate(MAXIMAL_NUMBER_OF_EVALUATIONS,
                             new UnivariateFourierHarmonics(a1, a2, a3, t), -Math.PI, Math.PI) / 2 / Math.PI - 1;
                 } catch (MaxCountExceededException ex) {
                     f[t] = 0;
@@ -766,14 +757,20 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     public double directionFrequencyVolumeFluxNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
         SimpleMatrix rph = lp.getTransformedCoordinates(r);
+        // Reusable scratch vectors for the shifted coordinates, avoiding two
+        // SimpleMatrix allocations per time-integral node.
+        final SimpleMatrix ree = new SimpleMatrix(3, 1);
+        final SimpleMatrix rphh = new SimpleMatrix(3, 1);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            SimpleMatrix ree = r.copy();
-            ree.set(2, ree.get(2) - x);
-            SimpleMatrix rphh = rph.copy();
-            rphh.set(2, rphh.get(2) - x);
+            ree.set(0, r.get(0));
+            ree.set(1, r.get(1));
+            ree.set(2, r.get(2) - x);
+            rphh.set(0, rph.get(0));
+            rphh.set(1, rph.get(1));
+            rphh.set(2, rph.get(2) - x);
             double tmp = directionFrequencyFluxNoSpread(n, v, rphh, e) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
             return Double.isFinite(tmp) ? tmp : 0;
         };
@@ -795,14 +792,18 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     public double directionFrequencyVolumePolarizationNoSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
         SimpleMatrix rph = lp.getTransformedCoordinates(r);
+        final SimpleMatrix ree = new SimpleMatrix(3, 1);
+        final SimpleMatrix rphh = new SimpleMatrix(3, 1);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            SimpleMatrix ree = r.copy();
-            ree.set(2, ree.get(2) - x);
-            SimpleMatrix rphh = rph.copy();
-            rphh.set(2, rphh.get(2) - x);
+            ree.set(0, r.get(0));
+            ree.set(1, r.get(1));
+            ree.set(2, r.get(2) - x);
+            rphh.set(0, rph.get(0));
+            rphh.set(1, rph.get(1));
+            rphh.set(2, rph.get(2) - x);
             double tmp = directionFrequencyPolarizationNoSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
             return Double.isFinite(tmp) ? tmp : 0;
         };
@@ -815,14 +816,18 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     public double directionFrequencyVolumeFluxSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
         SimpleMatrix rph = lp.getTransformedCoordinates(r);
+        final SimpleMatrix ree = new SimpleMatrix(3, 1);
+        final SimpleMatrix rphh = new SimpleMatrix(3, 1);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            SimpleMatrix ree = r.copy();
-            ree.set(2, ree.get(2) - x);
-            SimpleMatrix rphh = rph.copy();
-            rphh.set(2, rphh.get(2) - x);
+            ree.set(0, r.get(0));
+            ree.set(1, r.get(1));
+            ree.set(2, r.get(2) - x);
+            rphh.set(0, rph.get(0));
+            rphh.set(1, rph.get(1));
+            rphh.set(2, rph.get(2) - x);
             try {
                 double tmp = directionFrequencyFluxSpread(n, v, rphh, e) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
                 return Double.isFinite(tmp) ? tmp : 0;
@@ -849,14 +854,18 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     public double directionFrequencyVolumePolarizationSpread(SimpleMatrix r, SimpleMatrix n, SimpleMatrix v, double e, int index) throws InterruptedException {
         //Transforming coordinates between laser and electron beam frames
         SimpleMatrix rph = lp.getTransformedCoordinates(r);
+        final SimpleMatrix ree = new SimpleMatrix(3, 1);
+        final SimpleMatrix rphh = new SimpleMatrix(3, 1);
 
         //Creating an anonymous class for the integrand
         UnivariateFunction func = (double x) -> {
             //Coordinate transformation between laser and electron beams frames
-            SimpleMatrix ree = r.copy();
-            ree.set(2, ree.get(2) - x);
-            SimpleMatrix rphh = rph.copy();
-            rphh.set(2, rphh.get(2) - x);
+            ree.set(0, r.get(0));
+            ree.set(1, r.get(1));
+            ree.set(2, r.get(2) - x);
+            rphh.set(0, rph.get(0));
+            rphh.set(1, rph.get(1));
+            rphh.set(2, rph.get(2) - x);
             try {
                 double tmp = directionFrequencyPolarizationSpread(n, v, rphh, e, index) * eb.lSpatialDistribution(ree) * lp.lSpatialDistribution(rphh);
                 return Double.isFinite(tmp) ? tmp : 0;
@@ -871,24 +880,52 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
     }
 
     /**
-     * An auxiliary class for eight adaptive Gauss-Legendre integrators for
-     * Fourier polarization harmonics calculations
+     * An auxiliary class for the eight adaptive Gauss-Legendre integrators for
+     * the Fourier polarization harmonics. The phase is evaluated once and the
+     * trigonometric factors are shared, so the integrand is computed with plain
+     * primitive arithmetic (previously each evaluation boxed a {@code Double[4]}
+     * and went through a {@code Function} lambda). The result is bit-for-bit
+     * identical to the original expressions.
      */
     private class UnivariateFourierHarmonics implements UnivariateFunction {
 
         private final double a1, a2, a3;
-        private final Function<Double[], Double> fn;
+        private final int ind;
 
         public UnivariateFourierHarmonics(double a1, double a2, double a3, int ind) {
             this.a1 = a1;
             this.a2 = a2;
             this.a3 = a3;
-            this.fn = funcarray.get(ind);
+            this.ind = ind;
         }
 
         @Override
         public double value(double tau) {
-            return fn.apply(new Double[]{tau, a1, a2, a3});
+            double st = Math.sin(tau);
+            double ct = Math.cos(tau);
+            double s2 = Math.sin(2 * tau);
+            double c2 = Math.cos(2 * tau);
+            double ph = ordernumber * tau + a1 * st - a2 * ct + a3 * s2;
+            double cp = Math.cos(ph);
+            double sp = Math.sin(ph);
+            switch (ind) {
+                case 0:
+                    return 1 + cp;
+                case 1:
+                    return 1 + sp;
+                case 2:
+                    return 1 + ct * cp;
+                case 3:
+                    return 1 + ct * sp;
+                case 4:
+                    return 1 + st * cp;
+                case 5:
+                    return 1 + st * sp;
+                case 6:
+                    return 1 + c2 * cp;
+                default:
+                    return 1 + c2 * sp;
+            }
         }
     }
 
@@ -945,47 +982,5 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
             //Returning the calculated intensity
             return directionPolarizationBasicAuxiliary(cf1, cf2, intratio, n, B, gamma, v)[index];
         }
-    }
-
-    /**
-     * Generates a list of functions for parameters f_i
-     *
-     * @return
-     */
-    private List<Function<Double[], Double>> generateFunctionList() {
-        List<Function<Double[], Double>> fa = new ArrayList<>();
-        //Inoitializeing the array of functions used to calculate non-linear amplitudes
-        fa.add(arg -> {
-            return 1 + Math.cos(ordernumber * arg[0] + arg[1] * Math.sin(arg[0]) - arg[2] * Math.cos(arg[0]) + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            return 1 + Math.sin(ordernumber * arg[0] + arg[1] * Math.sin(arg[0]) - arg[2] * Math.cos(arg[0]) + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            double cs = Math.cos(arg[0]);
-            return 1 + cs * Math.cos(ordernumber * arg[0] + arg[1] * Math.sin(arg[0]) - arg[2] * cs + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            double cs = Math.cos(arg[0]);
-            return 1 + cs * Math.sin(ordernumber * arg[0] + arg[1] * Math.sin(arg[0]) - arg[2] * cs + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            double sn = Math.sin(arg[0]);
-            return 1 + sn * Math.cos(ordernumber * arg[0] + arg[1] * sn - arg[2] * Math.cos(arg[0]) + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            double sn = Math.sin(arg[0]);
-            return 1 + sn * Math.sin(ordernumber * arg[0] + arg[1] * sn - arg[2] * Math.cos(arg[0]) + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            double tau2 = 2 * arg[0];
-            return 1 + Math.cos(tau2) * Math.cos(ordernumber * arg[0] + arg[1] * Math.sin(arg[0]) - arg[2] * Math.cos(arg[0]) + arg[3] * Math.sin(2 * arg[0]));
-        });
-        fa.add(arg -> {
-            double tau2 = 2 * arg[0];
-            return 1 + Math.cos(tau2) * Math.sin(ordernumber * arg[0] + arg[1] * Math.sin(arg[0]) - arg[2] * Math.cos(arg[0]) + arg[3] * Math.sin(2 * arg[0]));
-        });
-
-        return fa;
     }
 }
