@@ -558,6 +558,8 @@ public class ThomsonFX extends Application {
         box.setOnHidden(e -> {
             calcBoxes.remove(calc);
             openScenes.remove(scene);
+            // Stop any in-progress calculation when the box is closed.
+            calc.cancel();
         });
         box.show();
     }
@@ -1210,6 +1212,13 @@ public class ThomsonFX extends Application {
         box.setOnHidden(e -> {
             extraWindows.remove(box);
             openScenes.remove(scene);
+            // If the box is closed mid-generation, stop the background task and
+            // reset the guard flag, otherwise rayWorking stays true and the box
+            // cannot be reopened.
+            if (rayTask != null && rayTask.isRunning()) {
+                rayTask.cancel(true);
+            }
+            rayWorking = false;
         });
         box.show();
 
