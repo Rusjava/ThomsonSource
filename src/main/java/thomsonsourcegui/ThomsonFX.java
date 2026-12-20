@@ -238,6 +238,27 @@ public class ThomsonFX extends Application {
     }
 
     /**
+     * Called by the JavaFX runtime when the application is shutting down
+     * (window closed or {@code Platform.exit()}). Cancels every in-flight
+     * background computation so the worker threads stop promptly.
+     */
+    @Override
+    public void stop() {
+        if (mainTask != null && mainTask.isRunning()) {
+            mainTask.cancel(true);
+        }
+        if (crossSectionTask != null && crossSectionTask.isRunning()) {
+            crossSectionTask.cancel(true);
+        }
+        if (rayTask != null && rayTask.isRunning()) {
+            rayTask.cancel(true);
+        }
+        for (CalcBox box : new ArrayList<>(calcBoxes)) {
+            box.cancel();
+        }
+    }
+
+    /**
      * Invoked by the FXML loader after the {@code @FXML} fields are injected.
      * Applies the numeric input filters and wires up the controls that cannot
      * be expressed declaratively.
@@ -887,6 +908,17 @@ public class ThomsonFX extends Application {
             calcButton.setText("Terminate");
             saveButton.setDisable(true);
             DaemonThreads.start(worker);
+        }
+
+        /**
+         * Cancels any in-progress calculation worker. Called when the
+         * application is shutting down so the background computation stops
+         * immediately rather than lingering until JVM exit.
+         */
+        private void cancel() {
+            if (worker != null && worker.isRunning()) {
+                worker.cancel(true);
+            }
         }
 
         /**
