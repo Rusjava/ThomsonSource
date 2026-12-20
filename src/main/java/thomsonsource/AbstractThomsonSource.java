@@ -26,7 +26,6 @@ import java.io.IOException;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -296,7 +295,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      *
      */
     public final void calculateGeometricFactor() {
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             CountDownLatch lt = new CountDownLatch(threadNumber);
             DoubleAdder sum = new DoubleAdder();
@@ -519,7 +518,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @throws java.lang.InterruptedException
      */
     public double directionFrequencyFluxSpreadMonteCarlo(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e) throws InterruptedException {
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             CountDownLatch lt = new CountDownLatch(threadNumber);
             DoubleAdder sum = new DoubleAdder();
@@ -576,7 +575,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     public double[] directionFrequencyPolarizationSpreadIntegral(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e) throws InterruptedException {
         final double[] array = new double[NUMBER_OF_POL_PARAM];
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             CountDownLatch lt = new CountDownLatch(NUMBER_OF_POL_PARAM);
             for (int i = 0; i < NUMBER_OF_POL_PARAM; i++) {
@@ -620,7 +619,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     public double[] directionFrequencyPolarizationSpreadMonteCarlo(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e) throws InterruptedException {
         final double[] array = new double[NUMBER_OF_POL_PARAM];
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             // Deterministic, low-discrepancy Gaussian samples reused across Stokes
             // parameters so the noise stays correlated.
@@ -711,7 +710,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      */
     public double directionFrequencyPolarizationSpreadMonteCarlo(final SimpleMatrix n, final SimpleMatrix v0, final SimpleMatrix r, final double e, final int index) throws InterruptedException {
         double res;
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             final double[][] samples = getEmittanceSamples(getNpEmittance(), threadNumber);
             final int itNumber = samples.length / threadNumber;
@@ -1241,7 +1240,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
      * @throws java.lang.InterruptedException
      */
     public boolean writeRays(RayFile rayFile, int numberOfRays, Consumer<Integer> con) throws InterruptedException {
-        ExecutorService excs = Executors.newFixedThreadPool(getThreadNumber());
+        ExecutorService excs = DaemonThreads.newFixedThreadPool(getThreadNumber());
         try {
             CountDownLatch lt = new CountDownLatch(getThreadNumber());
             int rayNumber = getThreadNumber() * (numberOfRays / getThreadNumber());

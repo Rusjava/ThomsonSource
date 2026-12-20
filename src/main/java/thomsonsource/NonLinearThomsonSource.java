@@ -19,7 +19,6 @@ package thomsonsource;
 import electronbunch.AbstractElectronBunch;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import laserpulse.AbstractLaserPulse;
 import org.apache.commons.math3.analysis.UnivariateFunction;
 import org.apache.commons.math3.exception.MaxCountExceededException;
@@ -567,7 +566,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
     //Private method for 4D MonterCarlo integration of brilliance
     private double directionFrequencyBrillianceSpreadMonteCarlo(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v0, double e) throws InterruptedException {
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             // We need to synchronize threads
             CountDownLatch lt = new CountDownLatch(threadNumber);
@@ -738,7 +737,7 @@ public final class NonLinearThomsonSource extends AbstractThomsonSource {
 
     //A private method for 4D MonterCarlo integration of polarization
     private double directionFrequencyBrilliancePolarizationSpreadMonteCarlo(SimpleMatrix r0, SimpleMatrix n, SimpleMatrix v0, double e, int index) throws InterruptedException {
-        ExecutorService execs = Executors.newFixedThreadPool(threadNumber);
+        ExecutorService execs = DaemonThreads.newFixedThreadPool(threadNumber);
         try {
             // We need to synchronize threads
             CountDownLatch lt = new CountDownLatch(threadNumber);

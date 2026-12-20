@@ -19,6 +19,7 @@ package thomsonsourcegui;
 import electronbunch.GaussianElectronBunch;
 import laserpulse.GaussianLaserPulse;
 import thomsonsource.AbstractThomsonSource;
+import thomsonsource.DaemonThreads;
 import thomsonsource.LinearThomsonSource;
 import thomsonsource.NonLinearThomsonSource;
 import java.awt.Dimension;
@@ -33,7 +34,6 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.logging.Level;
@@ -456,7 +456,7 @@ public class ThomsonFX extends Application {
         });
         mainTask.setOnCancelled(e -> finishMainTask());
         mainTask.setOnFailed(e -> finishMainTask());
-        new Thread(mainTask).start();
+        DaemonThreads.start(mainTask);
     }
 
     private void refreshFluxCharts() {
@@ -505,7 +505,7 @@ public class ThomsonFX extends Application {
                     ChartUtils.createLineDataset(xenergycrossdata, new String[]{"Energy cross section"}),
                     "theta_y, mrad", "Energy, keV"));
         });
-        new Thread(crossSectionTask).start();
+        DaemonThreads.start(crossSectionTask);
     }
 
     // ---- Calculation boxes ----
@@ -886,7 +886,7 @@ public class ThomsonFX extends Application {
             });
             calcButton.setText("Terminate");
             saveButton.setDisable(true);
-            new Thread(worker).start();
+            DaemonThreads.start(worker);
         }
 
         /**
@@ -1235,7 +1235,7 @@ public class ThomsonFX extends Application {
         rayTask = new Task<Void>() {
             @Override
             protected Void call() throws Exception {
-                ExecutorService execs = Executors.newFixedThreadPool(threads);
+                ExecutorService execs = DaemonThreads.newFixedThreadPool(threads);
                 try {
                     CountDownLatch lt = new CountDownLatch(threads);
                     AtomicInteger raycounter = new AtomicInteger();
@@ -1291,7 +1291,7 @@ public class ThomsonFX extends Application {
             rayWorking = false;
             rayTask = null;
         });
-        new Thread(rayTask).start();
+        DaemonThreads.start(rayTask);
     }
 
     @FXML
