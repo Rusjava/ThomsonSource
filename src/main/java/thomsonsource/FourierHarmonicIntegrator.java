@@ -16,6 +16,8 @@
  */
 package thomsonsource;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Fused single-pass integrator for the non-linear Fourier harmonics.
  *
@@ -62,6 +64,47 @@ public final class FourierHarmonicIntegrator {
     }
 
     /**
+     * Cached node basis per quadrature size. For each power-of-two {@code n}
+     * this stores, for {@code j = 0..n-1}, the four values {@code sin τ_j},
+     * {@code cos τ_j}, {@code sin 2τ_j} and {@code cos 2τ_j} computed from
+     * {@code τ_j = -π + step·j} with {@code step = 2π/n}. These depend only on
+     * {@code n} and {@code j}, not on the coefficients {@code a1/a2/a3}, so they
+     * can be computed once and reused for every sample on every Monte-Carlo path.
+     * The values are computed with the identical expressions as the original
+     * per-node code, so the cached result is bit-for-bit identical.
+     */
+    private static final ConcurrentHashMap<Integer, double[][]> NODE_BASIS = new ConcurrentHashMap<>();
+
+    /**
+     * Returns (lazily building and caching) the node basis for a quadrature size
+     * {@code n}: an array {@code {sinTau, cosTau, sin2Tau, cos2Tau}} of four
+     * length-{@code n} arrays.
+     */
+    private static double[][] nodeBasis(int n) {
+        double[][] basis = NODE_BASIS.get(n);
+        if (basis != null) {
+            return basis;
+        }
+        final double step = 2.0 * Math.PI / n;
+        final double[] st = new double[n];
+        final double[] ct = new double[n];
+        final double[] s2 = new double[n];
+        final double[] c2 = new double[n];
+        for (int j = 0; j < n; j++) {
+            final double tau = -Math.PI + step * j;
+            final double sinTau = Math.sin(tau);
+            final double cosTau = Math.cos(tau);
+            st[j] = sinTau;
+            ct[j] = cosTau;
+            s2[j] = 2.0 * sinTau * cosTau;
+            c2[j] = cosTau * cosTau - sinTau * sinTau;
+        }
+        final double[][] fresh = new double[][]{st, ct, s2, c2};
+        final double[][] existing = NODE_BASIS.putIfAbsent(n, fresh);
+        return existing != null ? existing : fresh;
+    }
+
+    /**
      * Integrates all six harmonics with a fixed number of trapezoidal nodes
      * evenly spaced over {@code [-π, π]}, and derives {@code f[0]}/{@code f[1]}
      * from the recurrence identity.
@@ -80,22 +123,24 @@ public final class FourierHarmonicIntegrator {
         }
         double f1r = 0, f1i = 0, f2r = 0, f2i = 0, f3r = 0, f3i = 0;
         final double step = 2.0 * Math.PI / n;
+        final double[][] basis = nodeBasis(n);
+        final double[] st = basis[0];
+        final double[] ct = basis[1];
+        final double[] s2 = basis[2];
+        final double[] c2 = basis[3];
         for (int j = 0; j < n; j++) {
             final double tau = -Math.PI + step * j;
-            final double st = Math.sin(tau);
-            final double ct = Math.cos(tau);
-            // sin 2τ and cos 2τ obtained from the already-computed sin/cos of τ.
-            final double s2 = 2.0 * st * ct;
-            final double c2 = ct * ct - st * st;
-            final double ph = s * tau + a1 * st - a2 * ct + a3 * s2;
+            final double stj = st[j];
+            final double ctj = ct[j];
+            final double ph = s * tau + a1 * stj - a2 * ctj + a3 * s2[j];
             final double sp = Math.sin(ph);
             final double cp = Math.cos(ph);
-            f1r += ct * cp;
-            f1i += ct * sp;
-            f2r += st * cp;
-            f2i += st * sp;
-            f3r += c2 * cp;
-            f3i += c2 * sp;
+            f1r += ctj * cp;
+            f1i += ctj * sp;
+            f2r += stj * cp;
+            f2i += stj * sp;
+            f3r += c2[j] * cp;
+            f3i += c2[j] * sp;
         }
         final double inv = 1.0 / n;
         final double[] out = new double[8];
