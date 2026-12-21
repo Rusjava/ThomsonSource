@@ -11,14 +11,14 @@ the project directory run:
 
     mvn package
 
-which produces `target/ThomsonSource-5.2.jar` (and copies the runtime
+which produces `target/ThomsonSource-5.3.jar` (and copies the runtime
 dependencies into `target/lib`). To run the application:
 
     mvn exec:java
 
 or, after packaging:
 
-    java -jar target/ThomsonSource-5.2.jar
+    java -jar target/ThomsonSource-5.3.jar
 
 ## Dependencies
 
