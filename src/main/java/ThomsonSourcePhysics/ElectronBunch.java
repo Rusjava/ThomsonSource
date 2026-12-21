@@ -77,14 +77,14 @@ public class ElectronBunch implements Cloneable {
     }
 
     /**
-     * @return the delgamma
+     * @return the rms relative electron bunch energy spread
      */
     public double getDelgamma() {
         return delgamma;
     }
 
     /**
-     * @param delgamma the delgamma to set
+     * @param delgamma the rms relative electron bunch energy spread to set
      */
     public void setDelgamma(double delgamma) {
         this.delgamma = delgamma;
@@ -324,9 +324,10 @@ public class ElectronBunch implements Cloneable {
     private double number = 0.2 / E * 1e-9;
 
     /**
-     * Relative electron bunch energy spread
+     * rms relative electron bunch energy spread (&sigma;<sub>&gamma;</sub>/&gamma;).
+     * The Gaussian in gamma is exp(-((gamma-gamma0)/(sqrt(2)&middot;delgamma&middot;gamma0))^2).
      */
-    private double delgamma = 1.25e-3;
+    private double delgamma = 2.5e-3;
 
     /**
      * Electron bunch semi-length, m

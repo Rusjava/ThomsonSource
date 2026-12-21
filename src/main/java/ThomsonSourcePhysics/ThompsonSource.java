@@ -387,9 +387,9 @@ public class ThompsonSource implements Cloneable {
         koef = 2 * (1 + csphi) * lp.getPhotonEnergy() / e - th2;
         gamma = (2 * ac + Math.sqrt(4 * ac * ac + koef)) / koef;
         gamma2 = gamma * gamma;
-        res = getTotalFlux() * e * 1.5 / Math.pow(Math.PI, 1.5) / eb.getDelgamma() / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
+        res = getTotalFlux() * e * 1.5 / Math.pow(Math.PI, 1.5) / (Math.sqrt(2) * eb.getDelgamma()) / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
                 * Math.pow(eb.getGamma(), 5) / Math.pow((1 + gamma2 * th2 + 4 * ac * eb.getGamma()), 2) / (1 + 2 * gamma * ac)
-                * (1 + Math.pow((1 - gamma2 * th2) / (1 + gamma2 * th2), 2)) * Math.exp(-Math.pow((gamma - eb.getGamma()) / eb.getDelgamma() / eb.getGamma(), 2));
+                * (1 + Math.pow((1 - gamma2 * th2) / (1 + gamma2 * th2), 2)) * Math.exp(-Math.pow((gamma - eb.getGamma()) / (Math.sqrt(2) * eb.getDelgamma()) / eb.getGamma(), 2));
 
         return Double.isFinite(res) ? res : 0;
     }
@@ -417,9 +417,9 @@ public class ThompsonSource implements Cloneable {
         koef = 2 * (1 + csphi) * lp.getPhotonEnergy() / e - th;
         gamma = (2 * ac + Math.sqrt(4 * ac * ac + koef)) / koef;
         gamma2 = gamma * gamma;
-        m11 = getTotalFlux() * e * 3.0 / Math.pow(Math.PI, 1.5) / eb.getDelgamma() / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
+        m11 = getTotalFlux() * e * 3.0 / Math.pow(Math.PI, 1.5) / (Math.sqrt(2) * eb.getDelgamma()) / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
                 * Math.pow(eb.getGamma(), 5) / Math.pow((1 + gamma2 * th + 4 * ac * eb.getGamma()), 2) / (1 + 2 * gamma * ac)
-                * Math.exp(-Math.pow((gamma - eb.getGamma()) / eb.getDelgamma() / eb.getGamma(), 2));
+                * Math.exp(-Math.pow((gamma - eb.getGamma()) / (Math.sqrt(2) * eb.getDelgamma()) / eb.getGamma(), 2));
         mlt = (1 - gamma2 * th) / (1 + gamma2 * th);
 
         m12 = m11 * mlt;
