@@ -260,7 +260,7 @@ public class ThomsonFX extends Application {
     private void initialize() {
         NumericField.configure(energyField, 50);
         NumericField.configure(chargeField, 0.2);
-        NumericField.configure(spreadField, 0.25);
+        NumericField.configure(spreadField, 0.125);
         NumericField.configure(elengthField, 10);
         NumericField.configure(eemitxField, 0.5);
         NumericField.configure(ebetaxField, 20);
@@ -408,7 +408,7 @@ public class ThomsonFX extends Application {
     private void applyParameters() {
         ebunch.setGamma(NumericField.read(energyField, 0, 3000, 50) / ElectronBunch.MC2);
         ebunch.setNumber(NumericField.read(chargeField, 0, 10, 0.2) / ElectronBunch.E * 1e-9);
-        ebunch.setDelgamma(NumericField.read(spreadField, 0.0001, 2, 0.25) / 100);
+        ebunch.setDelgamma(NumericField.read(spreadField, 0.0001, 2, 0.125) / 100);
         ebunch.setLength(NumericField.read(elengthField, 0, 1000, 10) * 3e-4 / 2);
         ebunch.setEpsx(NumericField.read(eemitxField, 0.01, 1000, 0.5) * 1e-6);
         ebunch.setBetax(NumericField.read(ebetaxField, 0.1, 100000, 20) * 1e-3);
@@ -1479,7 +1479,7 @@ public class ThomsonFX extends Application {
         }
         energyField.setText(prop.getProperty(paramNames[0], "50"));
         chargeField.setText(prop.getProperty(paramNames[1], "0.2"));
-        spreadField.setText(prop.getProperty(paramNames[2], "0.25"));
+        spreadField.setText(prop.getProperty(paramNames[2], "0.125"));
         elengthField.setText(prop.getProperty(paramNames[3], "10"));
         eemitxField.setText(prop.getProperty(paramNames[4], "1"));
         eemityField.setText(prop.getProperty(paramNames[5], "1"));
