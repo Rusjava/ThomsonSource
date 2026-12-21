@@ -175,13 +175,15 @@ public class ElectronBunch implements Cloneable {
     }
 
     /**
-     * Returning the width of the electron bunch in x direction
+     * Returning the width of the electron bunch in x direction. The width is
+     * the 1/e density radius (&#8730;2&middot;&sigma;, where &sigma; is the
+     * rms), so the density is exp(-x&#178;/w&#178;).
      *
      * @param z coordinate z
      * @return width in the x direction
      */
     public double getxWidth(double z) {
-        return Math.sqrt((getBetax() + z * z / getBetax()) * getEpsx() / getGamma());
+        return Math.sqrt(2 * (getBetax() + z * z / getBetax()) * getEpsx() / getGamma());
     }
 
     /**
@@ -190,36 +192,40 @@ public class ElectronBunch implements Cloneable {
      * @param w width
      */
     public void setxWidth(double w) {
-        setBetax(w * w / getEpsx() * getGamma());
+        setBetax(w * w / getEpsx() * getGamma() / 2);
     }
 
     /**
-     * Returning the width squared of the electron bunch in x direction
+     * Returning the width squared of the electron bunch in x direction. The
+     * width is the 1/e density radius (&#8730;2&middot;&sigma;), so this is
+     * 2&middot;&sigma;&#178; = 2(&beta; + z&#178;/&beta;)&middot;&epsilon;/&gamma;.
      *
      * @param z coordinate z
      * @return width in the x direction squared
      */
     public double getxWidth2(double z) {
-        return (getBetax() + z * z / getBetax()) * getEpsx() / getGamma();
+        return 2 * (getBetax() + z * z / getBetax()) * getEpsx() / getGamma();
     }
 
     /**
-     * Returning the velocity spread of the electron bunch in x direction
+     * Returning the velocity spread of the electron bunch in x direction. The
+     * spread is the 1/e width (&#8730;2&middot;&sigma;<sub>&theta;</sub>).
      *
      * @return velocity spread in the x direction
      */
     public double getXSpread() {
-        return Math.sqrt(getEpsx() / getGamma() / getBetax());
+        return Math.sqrt(2 * getEpsx() / getGamma() / getBetax());
     }
 
     /**
-     * Returning the width of the electron bunch in y direction
+     * Returning the width of the electron bunch in y direction. The width is
+     * the 1/e density radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z
      * @return width in the y direction
      */
     public double getyWidth(double z) {
-        return Math.sqrt((getBetay() + z * z / getBetay()) * getEpsy() / getGamma());
+        return Math.sqrt(2 * (getBetay() + z * z / getBetay()) * getEpsy() / getGamma());
     }
 
     /**
@@ -228,26 +234,28 @@ public class ElectronBunch implements Cloneable {
      * @param w width
      */
     public void setyWidth(double w) {
-        setBetay(w * w / getEpsy() * getGamma());
+        setBetay(w * w / getEpsy() * getGamma() / 2);
     }
 
     /**
-     * Returning the width squared of the electron bunch in y direction
+     * Returning the width squared of the electron bunch in y direction. The
+     * width is the 1/e density radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z
-     * @return width in the x direction squared
+     * @return width in the y direction squared
      */
     public double getyWidth2(double z) {
-        return (getBetay() + z * z / getBetay()) * getEpsy() / getGamma();
+        return 2 * (getBetay() + z * z / getBetay()) * getEpsy() / getGamma();
     }
 
     /**
-     * Returning the velocity spread of the electron bunch in y direction
+     * Returning the velocity spread of the electron bunch in y direction. The
+     * spread is the 1/e width (&#8730;2&middot;&sigma;<sub>&theta;</sub>).
      *
      * @return velocity spread in the y direction
      */
     public double getYSpread() {
-        return Math.sqrt(getEpsy() / getGamma() / getBetay());
+        return Math.sqrt(2 * getEpsy() / getGamma() / getBetay());
     }
 
     /**
@@ -258,16 +266,6 @@ public class ElectronBunch implements Cloneable {
      */
     public double getWidth(double z) {
         return Math.sqrt(getxWidth(z) * getyWidth(z));
-    }
-
-    /**
-     * Returning the average squared width of the electron bunch
-     *
-     * @param z coordinate z
-     * @return average width squared
-     */
-    public double getWidth2(double z) {
-        return Math.sqrt(getxWidth2(z) * getyWidth2(z));
     }
 
     /**
@@ -336,14 +334,16 @@ public class ElectronBunch implements Cloneable {
     private double length = 0.0015;
 
     /**
-     * Electron transversal bunch emittance in x direction, m*rad
+     * Electron transversal bunch emittance in x direction (rms, normalized),
+     * m*rad
      */
-    private double epsx = 1e-6;
+    private double epsx = 5e-7;
 
     /**
-     * Electron transversal bunch emittance in y direction, m*rad
+     * Electron transversal bunch emittance in y direction (rms, normalized),
+     * m*rad
      */
-    private double epsy = 1e-6;
+    private double epsy = 5e-7;
 
     /**
      * Electron bunch beta function in x direction, m

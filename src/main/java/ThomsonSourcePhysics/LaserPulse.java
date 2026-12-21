@@ -47,29 +47,32 @@ public class LaserPulse implements Cloneable {
     }
 
     /**
-     * Returns the laser bunch width at position z
+     * Returns the laser pulse width at position z. The width is the 1/e
+     * intensity radius (&#8730;2&middot;&sigma;, where &sigma; is the rms),
+     * so the transverse intensity/density profile is exp(-r&#178;/w&#178;).
      *
      * @param z coordinate
-     * @return
+     * @return the 1/e intensity radius at z
      */
     public double getWidth(double z) {
         return Math.sqrt((getRlength() + z * z / getRlength()) * rk);
     }
 
     /**
-     * Sets the laser bunch width
+     * Sets the laser pulse width (the 1/e intensity radius, &#8730;2&middot;&sigma;).
      *
-     * @param w width
+     * @param w the 1/e intensity radius
      */
     public void setWidth(double w) {
         setRlength(w * w / rk);
     }
 
     /**
-     * Sets the laser bunch width squared
+     * Returns the laser pulse width squared at position z. The width is the
+     * 1/e intensity radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z
-     * @return
+     * @return the 1/e intensity radius squared at z
      */
     public double getWidth2(double z) {
         return (getRlength() + z * z / getRlength()) * rk;

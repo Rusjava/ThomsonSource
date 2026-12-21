@@ -1394,7 +1394,7 @@ public class ThompsonSource implements Cloneable {
     public double getApproxGeometricFactor() {
         double cs2 = (1 + lp.getDirection().dot(new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}))) / 2;
         double sn2 = (1 - lp.getDirection().dot(new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}))) / 2;
-        double w2 = lp.getWidth2(0) + eb.getWidth2(0);
+        double w2 = lp.getWidth2(0) + eb.getyWidth2(0);
         double l2 = lp.getLength() * lp.getLength() + eb.getLength() * eb.getLength();
         return Math.sqrt(w2 / (l2 * sn2 + w2 * cs2) / cs2);
     }

@@ -262,9 +262,9 @@ public class ThomsonFX extends Application {
         NumericField.configure(chargeField, 0.2);
         NumericField.configure(spreadField, 0.25);
         NumericField.configure(elengthField, 10);
-        NumericField.configure(eemitxField, 1);
+        NumericField.configure(eemitxField, 0.5);
         NumericField.configure(ebetaxField, 20);
-        NumericField.configure(eemityField, 1);
+        NumericField.configure(eemityField, 0.5);
         NumericField.configure(ebetayField, 20);
         NumericField.configure(phenergyField, 1.204);
         NumericField.configure(pulseenergyField, 100);
@@ -410,9 +410,9 @@ public class ThomsonFX extends Application {
         ebunch.setNumber(NumericField.read(chargeField, 0, 10, 0.2) / ElectronBunch.E * 1e-9);
         ebunch.setDelgamma(NumericField.read(spreadField, 0.0001, 2, 0.25) / 200);
         ebunch.setLength(NumericField.read(elengthField, 0, 1000, 10) * 3e-4 / 2);
-        ebunch.setEpsx(NumericField.read(eemitxField, 0.01, 1000, 1) * 1e-6);
+        ebunch.setEpsx(NumericField.read(eemitxField, 0.01, 1000, 0.5) * 1e-6);
         ebunch.setBetax(NumericField.read(ebetaxField, 0.1, 100000, 20) * 1e-3);
-        ebunch.setEpsy(NumericField.read(eemityField, 0.01, 1000, 1) * 1e-6);
+        ebunch.setEpsy(NumericField.read(eemityField, 0.01, 1000, 0.5) * 1e-6);
         ebunch.setBetay(NumericField.read(ebetayField, 0.1, 100000, 20) * 1e-3);
         lpulse.setPhotonEnergy(NumericField.read(phenergyField, 0, 10, 1.204) * ElectronBunch.E);
         lpulse.setPulseEnergy(NumericField.read(pulseenergyField, 0, 100000, 100) * 1e-3);
