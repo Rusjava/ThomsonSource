@@ -46,7 +46,7 @@ public abstract class AbstractElectronBunch implements Cloneable {
      * rms relative electron bunch energy spread (&sigma;<sub>&gamma;</sub>/&gamma;).
      * The Gaussian in gamma is exp(-((gamma-gamma0)/(sqrt(2)&middot;delgamma&middot;gamma0))^2).
      */
-    protected double delgamma = 2.5e-3;
+    protected double delgamma = 1.25e-3;
     /**
      * Electron bunch semi-length, m
      */
