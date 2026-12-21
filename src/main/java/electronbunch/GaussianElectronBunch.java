@@ -53,50 +53,51 @@ public class GaussianElectronBunch extends AbstractElectronBunch {
 
     /**
      * Returning the width of the Gaussian electron bunch in x direction at
-     * position z
+     * position z. The width is the 1/e density radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z
      * @return width in the x direction
      */
     @Override
     public double getxWidth(double z) {
-        return Math.sqrt((getBetax() + z * z / getBetax()) * getEpsx() / getGamma());
+        return Math.sqrt(2 * (getBetax() + z * z / getBetax()) * getEpsx() / getGamma());
     }
 
     /**
      * Returning the width squared of the Gaussian electron bunch in x direction
-     * at position z
+     * at position z. The width is the 1/e density radius (&#8730;2&middot;&sigma;),
+     * so this is 2&middot;&sigma;&#178; = 2(&beta; + z&#178;/&beta;)&middot;&epsilon;/&gamma;.
      *
      * @param z coordinate z
      * @return width in the x direction squared
      */
     @Override
     public double getxWidth2(double z) {
-        return (getBetax() + z * z / getBetax()) * getEpsx() / getGamma();
+        return 2 * (getBetax() + z * z / getBetax()) * getEpsx() / getGamma();
     }
 
     /**
      * Returning the width of the Gaussian electron bunch in y direction at
-     * position z
+     * position z. The width is the 1/e density radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z
      * @return width in the y direction
      */
     @Override
     public double getyWidth(double z) {
-        return Math.sqrt((getBetay() + z * z / getBetay()) * getEpsy() / getGamma());
+        return Math.sqrt(2 * (getBetay() + z * z / getBetay()) * getEpsy() / getGamma());
     }
 
     /**
      * Returning the width squared of the Gaussian electron bunch in y direction
-     * at position z
+     * at position z. The width is the 1/e density radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z
-     * @return width in the x direction squared
+     * @return width in the y direction squared
      */
     @Override
     public double getyWidth2(double z) {
-        return (getBetay() + z * z / getBetay()) * getEpsy() / getGamma();
+        return 2 * (getBetay() + z * z / getBetay()) * getEpsy() / getGamma();
     }
 
     /**
@@ -111,18 +112,6 @@ public class GaussianElectronBunch extends AbstractElectronBunch {
     }
 
     /**
-     * Returning the average squared width of the Gaussian electron bunch at
-     * position z
-     *
-     * @param z coordinate z
-     * @return average width squared
-     */
-    @Override
-    public double getWidth2(double z) {
-        return Math.sqrt(getxWidth2(z) * getyWidth2(z));
-    }
-
-    /**
      * The longitudinal Gaussian spatial distribution of electrons in the bunch
      *
      * @param r
@@ -134,14 +123,15 @@ public class GaussianElectronBunch extends AbstractElectronBunch {
     }
 
     /**
-     * Gaussian distribution of electrons by factor gamma
+     * Gaussian distribution of electrons by factor gamma (delgamma is the rms
+     * relative spread, so the 1/e width is sqrt(2)&middot;delgamma).
      *
      * @param g - gamma factor
      * @return
      */
     @Override
     public double gammaDistribution(double g) {
-        return 1.0 / getDelGamma() / getGamma() / Math.sqrt(Math.PI)
-                * Math.exp(-Math.pow((g - getGamma()) / getDelGamma() / getGamma(), 2));
+        return 1.0 / (Math.sqrt(2) * getDelGamma()) / getGamma() / Math.sqrt(Math.PI)
+                * Math.exp(-Math.pow((g - getGamma()) / (Math.sqrt(2) * getDelGamma()) / getGamma(), 2));
     }
 }

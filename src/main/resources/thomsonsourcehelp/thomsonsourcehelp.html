@@ -59,10 +59,10 @@ version: 5.2
         <ul>
             <li><strong>Electron energy</strong> &ndash; the average electron energy, MeV.</li>
             <li><strong>Charge</strong> &ndash; the electric charge of the bunch, nC.</li>
-            <li><strong>Spread</strong> &ndash; the relative energy spread of the electrons.</li>
+            <li><strong>Spread</strong> &ndash; the rms relative energy spread of the electrons, %.</li>
             <li><strong>Length</strong> &ndash; the length of the electron bunch, ps.</li>
-            <li><strong>X-emittance</strong> &ndash; the bunch emittance in the x direction, mm&times;mrad.</li>
-            <li><strong>Y-emittance</strong> &ndash; the bunch emittance in the y direction, mm&times;mrad.</li>
+            <li><strong>X-emittance</strong> &ndash; the rms normalized bunch emittance in the x direction, mm&times;mrad.</li>
+            <li><strong>Y-emittance</strong> &ndash; the rms normalized bunch emittance in the y direction, mm&times;mrad.</li>
             <li><strong>Beta x</strong> &ndash; the beta function in the x direction at the interaction point, mm.</li>
             <li><strong>Beta y</strong> &ndash; the beta function in the y direction at the interaction point, mm.</li>
         </ul>
@@ -76,6 +76,11 @@ version: 5.2
             <li><strong>Pulse frequency</strong> &ndash; the number of laser pulses per second, Hz.</li>
             <li><strong>Delay</strong> &ndash; the time delay of the laser pulse relative to the electron bunch, ps.</li>
         </ul>
+
+        <p>Throughout the code, a Gaussian transverse &ldquo;width&rdquo; (laser pulse and
+        electron bunch) denotes the 1/e intensity (density) radius, i.e. &#8730;2 times the rms
+        &sigma;, so the transverse profile is exp(&minus;r<sup>2</sup>/w<sup>2</sup>). The
+        emittances are rms normalized emittances.</p>
 
         <h3>Relative position</h3>
         <ul>

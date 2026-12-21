@@ -51,9 +51,9 @@ public class LinearThomsonSource extends AbstractThomsonSource {
         gamma = (2 * ac + Math.sqrt(4 * ac * ac + koef)) / koef; // Taking into account Compton effect
         gamma2 = gamma * gamma;
 
-        res = getLinearTotalFlux() * e * 1.5 / Math.pow(Math.PI, 1.5) / eb.getDelGamma() / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
+        res = getLinearTotalFlux() * e * 1.5 / Math.pow(Math.PI, 1.5) / (Math.sqrt(2) * eb.getDelGamma()) / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
                 * Math.pow(eb.getGamma(), 5) / Math.pow((1 + gamma2 * th2), 2)
-                * (1 + Math.pow((1 - gamma2 * th2) / (1 + gamma2 * th2), 2)) * Math.exp(-Math.pow((gamma - eb.getGamma()) / eb.getDelGamma() / eb.getGamma(), 2));
+                * (1 + Math.pow((1 - gamma2 * th2) / (1 + gamma2 * th2), 2)) * Math.exp(-Math.pow((gamma - eb.getGamma()) / (Math.sqrt(2) * eb.getDelGamma()) / eb.getGamma(), 2));
 
         return Double.isFinite(res) ? res : 0;
     }
@@ -71,9 +71,9 @@ public class LinearThomsonSource extends AbstractThomsonSource {
         gamma2 = gamma * gamma;
 
         mlt = (1 - gamma2 * th2) / (1 + gamma2 * th2);
-        m11 = getLinearTotalFlux() * e * 3.0 / Math.pow(Math.PI, 1.5) / eb.getDelGamma() / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
+        m11 = getLinearTotalFlux() * e * 3.0 / Math.pow(Math.PI, 1.5) / (Math.sqrt(2) * eb.getDelGamma()) / eb.getGamma() * lp.getPhotonEnergy() / Math.pow(e, 2)
                 * Math.pow(eb.getGamma(), 5) / Math.pow((1 + gamma2 * th2 + 4 * ac * eb.getGamma()), 2) / (1 + 2 * gamma * ac)
-                * Math.exp(-Math.pow((gamma - eb.getGamma()) / eb.getDelGamma() / eb.getGamma(), 2));
+                * Math.exp(-Math.pow((gamma - eb.getGamma()) / (Math.sqrt(2) * eb.getDelGamma()) / eb.getGamma(), 2));
         m12 = m11 * mlt;
         m22 = m12 * mlt;
         //Determine the polarization rotation angle

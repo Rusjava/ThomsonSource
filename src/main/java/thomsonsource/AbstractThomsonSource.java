@@ -1414,7 +1414,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
     public double getApproxGeometricFactor() {
         double cs2 = (1 + lp.getDirection().dot(new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}))) / 2;
         double sn2 = (1 - lp.getDirection().dot(new SimpleMatrix(3, 1, true, new double[]{0, 0, 1}))) / 2;
-        double w2 = lp.getWidth2(0) + eb.getWidth2(0);
+        double w2 = lp.getWidth2(0) + eb.getyWidth2(0);
         double l2 = lp.getLength() * lp.getLength() + eb.getLength() * eb.getLength();
         return Math.sqrt(w2 / (l2 * sn2 + w2 * cs2) / cs2);
     }
@@ -1540,7 +1540,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
         try (FileWriter fw = new FileWriter(file, false)) {
             prop.setProperty(paramNames[0], Double.toString(eb.getGamma() * AbstractElectronBunch.mc2));
             prop.setProperty(paramNames[1], Double.toString(eb.getNumber() * GaussianElectronBunch.E * 1e9));
-            prop.setProperty(paramNames[2], Double.toString(eb.getDelGamma() * 200));
+            prop.setProperty(paramNames[2], Double.toString(eb.getDelGamma() * 100));
             prop.setProperty(paramNames[3], Double.toString(eb.getLength() * 2 / 3e-4));
             prop.setProperty(paramNames[4], Double.toString(eb.getEpsx() * 1e6));
             prop.setProperty(paramNames[5], Double.toString(eb.getEpsy() * 1e6));
@@ -1582,7 +1582,7 @@ public abstract class AbstractThomsonSource implements Cloneable {
         try {
             eb.setGamma(Double.parseDouble(prop.getProperty(paramNames[0], "0")) / AbstractElectronBunch.mc2);
             eb.setNumber(Double.parseDouble(prop.getProperty(paramNames[1], "0")) / GaussianElectronBunch.E * 1e-9);
-            eb.setDelgamma(Double.parseDouble(prop.getProperty(paramNames[2], "0")) / 200);
+            eb.setDelgamma(Double.parseDouble(prop.getProperty(paramNames[2], "0")) / 100);
             eb.setLength(Double.parseDouble(prop.getProperty(paramNames[3], "0")) / 2 * 3e-4);
             eb.setEpsx(Double.parseDouble(prop.getProperty(paramNames[4], "0")) / 1e6);
             eb.setEpsy(Double.parseDouble(prop.getProperty(paramNames[5], "0")) / 1e6);

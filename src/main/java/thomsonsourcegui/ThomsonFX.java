@@ -269,9 +269,9 @@ public class ThomsonFX extends Application {
         NumericField.configure(chargeField, 0.2);
         NumericField.configure(spreadField, 0.25);
         NumericField.configure(elengthField, 10);
-        NumericField.configure(eemitxField, 1);
+        NumericField.configure(eemitxField, 0.5);
         NumericField.configure(ebetaxField, 20);
-        NumericField.configure(eemityField, 1);
+        NumericField.configure(eemityField, 0.5);
         NumericField.configure(ebetayField, 20);
         NumericField.configure(phenergyField, 1.204);
         NumericField.configure(pulseenergyField, 100);
@@ -419,11 +419,11 @@ public class ThomsonFX extends Application {
     private void applyParameters() {
         ebunch.setGamma(NumericField.read(energyField, 0, 3000, 50) / GaussianElectronBunch.mc2);
         ebunch.setNumber(NumericField.read(chargeField, 0, 10, 0.2) / GaussianElectronBunch.E * 1e-9);
-        ebunch.setDelgamma(NumericField.read(spreadField, 0.0001, 2, 0.25) / 200);
+        ebunch.setDelgamma(NumericField.read(spreadField, 0.0001, 2, 0.25) / 100);
         ebunch.setLength(NumericField.read(elengthField, 0, 1000, 10) * 3e-4 / 2);
-        ebunch.setEpsx(NumericField.read(eemitxField, 0.01, 1000, 1) * 1e-6);
+        ebunch.setEpsx(NumericField.read(eemitxField, 0.01, 1000, 0.5) * 1e-6);
         ebunch.setBetax(NumericField.read(ebetaxField, 0.1, 100000, 20) * 1e-3);
-        ebunch.setEpsy(NumericField.read(eemityField, 0.01, 1000, 1) * 1e-6);
+        ebunch.setEpsy(NumericField.read(eemityField, 0.01, 1000, 0.5) * 1e-6);
         ebunch.setBetay(NumericField.read(ebetayField, 0.1, 100000, 20) * 1e-3);
         lpulse.setPhotonEnergy(NumericField.read(phenergyField, 0, 10, 1.204) * GaussianElectronBunch.E);
         lpulse.setPulseEnergy(NumericField.read(pulseenergyField, 0, 100000, 100) * 1e-3);
@@ -620,7 +620,7 @@ public class ThomsonFX extends Application {
                     "X-ray energy", "Observation angle"};
                 labels = new String[]{"Laser-electron angle, mrad", "Delay, ps", "Z-shift, mm", "beta, mm",
                     "eps, mm mrad", "X-eps, mm mrad", "Y-eps, mm mrad", "Reyleigh length, mm", "Waist semi-width, \u03BCm",
-                    "\u0394\u03B3/\u03B3", "X-ray energy, keV", "Observation angle, mrad"};
+                    "\u03C3\u03B3/\u03B3", "X-ray energy, keV", "Observation angle, mrad"};
                 units = new String[]{"mrad", "ps", "mm", "mm", "mm mrad", "mm mrad", "mm mrad", "mm",
                     "\u03BCm", "", "keV", "mrad"};
                 conversion = new double[]{1e-3, 3e-4, 1e-3, 1e-3, 1e-6, 1e-6, 1e-6, 1e-3, 1e-6, 0.01, GaussianElectronBunch.E * 1e3, 1e-3};
@@ -641,7 +641,7 @@ public class ThomsonFX extends Application {
                     "X-ray energy", "Observation angle"};
                 labels = new String[]{"Laser-electron angle, mrad", "Delay, ps", "Z-shift, mm", "beta, mm",
                     "eps, mm mrad", "X-eps, mm mrad", "Y-eps, mm mrad", "Reyleigh length, mm", "Waist semi-width, \u03BCm",
-                    "\u0394\u03B3/\u03B3", "X-ray energy, keV", "Observation angle, mrad"};
+                    "\u03C3\u03B3/\u03B3", "X-ray energy, keV", "Observation angle, mrad"};
                 units = new String[]{"mrad", "ps", "mm", "mm", "mm mrad", "mm mrad", "mm mrad", "mm",
                     "\u03BCm", "", "keV", "mrad"};
                 conversion = new double[]{1e-3, 3e-4, 1e-3, 1e-3, 1e-6, 1e-6, 1e-6, 1e-3, 1e-6, 0.01, GaussianElectronBunch.E * 1e3, 1e-3};
@@ -1506,7 +1506,7 @@ public class ThomsonFX extends Application {
         Properties prop = new Properties();
         prop.setProperty(paramNames[0], Double.toString(ebunch.getGamma() * GaussianElectronBunch.mc2));
         prop.setProperty(paramNames[1], Double.toString(ebunch.getNumber() * GaussianElectronBunch.E * 1e9));
-        prop.setProperty(paramNames[2], Double.toString(ebunch.getDelGamma() * 200));
+        prop.setProperty(paramNames[2], Double.toString(ebunch.getDelGamma() * 100));
         prop.setProperty(paramNames[3], Double.toString(ebunch.getLength() * 2 / 3e-4));
         prop.setProperty(paramNames[4], Double.toString(ebunch.getEpsx() * 1e6));
         prop.setProperty(paramNames[5], Double.toString(ebunch.getEpsy() * 1e6));
@@ -1549,8 +1549,8 @@ public class ThomsonFX extends Application {
         chargeField.setText(prop.getProperty(paramNames[1], "0.2"));
         spreadField.setText(prop.getProperty(paramNames[2], "0.25"));
         elengthField.setText(prop.getProperty(paramNames[3], "10"));
-        eemitxField.setText(prop.getProperty(paramNames[4], "1"));
-        eemityField.setText(prop.getProperty(paramNames[5], "1"));
+        eemitxField.setText(prop.getProperty(paramNames[4], "0.5"));
+        eemityField.setText(prop.getProperty(paramNames[5], "0.5"));
         ebetaxField.setText(prop.getProperty(paramNames[6], "20"));
         ebetayField.setText(prop.getProperty(paramNames[7], "20"));
         phenergyField.setText(prop.getProperty(paramNames[8], "1.204"));

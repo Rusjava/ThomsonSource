@@ -103,27 +103,30 @@ public abstract class AbstractLaserPulse implements Cloneable {
     }
 
     /**
-     * Returns the laser bunch width at position z, m
+     * Returns the laser pulse width at position z, m. The width is the 1/e
+     * intensity radius (&#8730;2&middot;&sigma;, where &sigma; is the rms), so the
+     * transverse intensity/density profile is exp(-r&#178;/w&#178;).
      *
      * @param z coordinate, m
-     * @return
+     * @return the 1/e intensity radius at z
      */
     public abstract double getWidth(double z);
 
     /**
-     * Sets the laser bunch width
+     * Sets the laser pulse width (the 1/e intensity radius, &#8730;2&middot;&sigma;).
      *
-     * @param w width, m
+     * @param w the 1/e intensity radius, m
      */
     public void setWidth(double w) {
         setRlength(w * w / rk);
     }
 
     /**
-     * Returns the laser bunch width at position z, m
+     * Returns the laser pulse width squared at position z, m. The width is the
+     * 1/e intensity radius (&#8730;2&middot;&sigma;).
      *
      * @param z coordinate z, m
-     * @return
+     * @return the 1/e intensity radius squared at z
      */
     public abstract double getWidth2(double z);
 
