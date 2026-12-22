@@ -4,7 +4,7 @@
 
     <groupId>com.lpi</groupId>
     <artifactId>ThomsonSource</artifactId>
-    <version>5.3</version>
+    <version>5.3.1</version>
     <packaging>jar</packaging>
     <name>Non-linear Thomson source simulation</name>
     <description>Simulates the non-linear and linear Thomson laser-electron X-ray source and generates ray sets for the SHADOW code.</description>
@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.lpi</groupId>
             <artifactId>ShadowFileConverter</artifactId>
-            <version>4.1.0</version>
+            <version>4.1.1</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.graalvm.polyglot</groupId>
