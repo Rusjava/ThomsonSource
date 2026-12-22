@@ -2,6 +2,14 @@
 
 All notable changes to TSourceXG are documented in this file.
 
+## [3.3.1] — 2026-12-22
+
+### Bug fix
+
+- Fixed SHADOW4 HDF5 column 5 name (`Z'` → `Y'`) to match Shadow4 0.2.7+. Ray sets
+  written by previous versions could not be loaded by a recent Shadow4 (which now
+  expects the `Y'` dataset) and were reported as an "empty beam".
+
 ## [3.3] — 2026-12-21
 
 ### Breaking change: input-parameter convention corrections

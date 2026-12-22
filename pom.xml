@@ -4,7 +4,7 @@
 
     <groupId>com.lpi</groupId>
     <artifactId>ThomsonSource</artifactId>
-    <version>3.3</version>
+    <version>3.3.1</version>
     <packaging>jar</packaging>
     <name>Thomson source simulations</name>
     <description>Simulates the Thomson laser-electron X-ray source and generates ray sets for the SHADOW code.</description>
@@ -126,7 +126,7 @@
         <dependency>
             <groupId>com.lpi</groupId>
             <artifactId>ShadowFileConverter</artifactId>
-            <version>4.1.0</version>
+            <version>4.1.1</version>
             <!-- ThomsonSource uses the binary/text I/O and the SHADOW4 HDF5
                  writer, but not the GraalPy scripting support. -->
             <exclusions>
